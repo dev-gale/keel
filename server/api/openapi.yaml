@@ -1,0 +1,1135 @@
+openapi: 3.1.0
+info:
+  title: Keel Admin API
+  version: 0.1.0
+  description: |
+    模块化后台管理 API。除登录、刷新、验证码、健康检查和票据下载外，接口需要
+    `Authorization: Bearer <opaque-access-token>`，并由内存 Casbin 策略执行第二层鉴权。
+servers:
+  - url: http://127.0.0.1:8080/api/v1
+    description: Local
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+  - name: Users
+  - name: RBAC
+  - name: Audit
+  - name: Dictionary
+  - name: Files
+  - name: Jobs
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: 登录并创建服务端会话
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                tenant_code: { type: string, default: default }
+                username: { type: string }
+                password: { type: string, format: password }
+                captcha_id: { type: string }
+                captcha_code: { type: string }
+      responses:
+        "200":
+          description: 登录成功；Refresh Token 通过 HttpOnly Cookie 下发
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginEnvelope"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      summary: 轮换 Refresh Token 并签发新的 Access Token
+      responses:
+        "200":
+          description: 刷新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginEnvelope"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: 当前用户、角色、菜单与权限
+      responses:
+        "200":
+          description: Profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer, example: 0 }
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/Profile" }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: 注销当前会话
+      responses:
+        "200": { $ref: "#/components/responses/OKNoData" }
+  /auth/switch-tenant:
+    post:
+      tags: [Auth]
+      summary: Switch a platform super administrator into a tenant with a new RLS-bound session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_tenant_id]
+              properties:
+                target_tenant_id: { type: integer, format: int64 }
+                device_name: { type: string }
+      responses:
+        "200":
+          description: New platform session bound to the target tenant; previous session is revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginEnvelope"
+        "403": { $ref: "#/components/responses/Unauthorized" }
+  /auth/sessions:
+    get:
+      tags: [Auth]
+      summary: 当前用户活动会话
+      responses:
+        "200":
+          description: Session list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Session" }
+  /auth/mfa/challenge:
+    get:
+      tags: [Auth]
+      security: []
+      summary: Read pending MFA challenge from HttpOnly cookie
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+  /auth/mfa/setup:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Start TOTP enrollment for an enrollment challenge
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /auth/mfa/confirm:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Confirm TOTP enrollment and issue a session
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /auth/mfa/enroll/setup:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Prepare a TOTP secret using an enrollment challenge
+      description: Uses the HttpOnly keel_mfa cookie when challenge_token is omitted.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                challenge_token: { type: string }
+      responses:
+        "200":
+          description: TOTP setup payload
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer, example: 0 }
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/MFASetup" }
+                  request_id: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /auth/mfa/enroll/confirm:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Activate TOTP using an enrollment challenge and issue a session
+      description: Uses the HttpOnly keel_mfa cookie when challenge_token is omitted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                challenge_token: { type: string }
+                code: { type: string }
+      responses:
+        "200":
+          description: New session, with recovery codes shown once in data.recovery_codes
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /auth/mfa/verify:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Verify TOTP challenge and issue a session
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /auth/mfa/recovery:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Verify a single-use MFA recovery code
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /auth/security:
+    get:
+      tags: [Auth]
+      summary: Current account MFA and external identity security state
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+  /auth/account/mfa/confirm:
+    post:
+      tags: [Auth]
+      summary: Activate TOTP for the current account and revoke existing sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        "200":
+          description: Recovery codes shown once. Sign in again after saving them.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer, example: 0 }
+                  message: { type: string }
+                  data:
+                    type: object
+                    required: [recovery_codes, re_login_required]
+                    properties:
+                      recovery_codes: { type: array, items: { type: string } }
+                      re_login_required: { type: boolean, const: true }
+                  request_id: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /auth/oidc/providers:
+    get:
+      tags: [Auth]
+      security: []
+      summary: List enabled OIDC providers
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+  /auth/oidc/{provider}/login:
+    get:
+      tags: [Auth]
+      security: []
+      summary: Start OIDC Authorization Code + PKCE flow
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      responses:
+        "302":
+          description: Redirect to the external identity provider
+  /auth/oidc/{provider}/callback:
+    get:
+      tags: [Auth]
+      security: []
+      summary: OIDC callback
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      responses:
+        "302":
+          description: Redirect to the frontend after issuing a refresh cookie or MFA challenge
+  /auth/oidc/{provider}/link:
+    post:
+      tags: [Auth]
+      summary: Start linking the current account to an external identity
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+    delete:
+      tags: [Auth]
+      summary: Unlink an external identity from the current account
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+        "404":
+          description: External identity not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: The external identity is the account's only sign-in method
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { code: 40901, message: last_login_method }
+  /users/{id}/mfa/reset:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Users]
+      summary: Reset a user's MFA factors and revoke all sessions
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+  /users:
+    get:
+      tags: [Users]
+      summary: 分页查询用户
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: keyword, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [enabled, disabled] } }
+      responses:
+        "200": { $ref: "#/components/responses/UserPage" }
+    post:
+      tags: [Users]
+      summary: 创建用户
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserInput" }
+      responses:
+        "201": { $ref: "#/components/responses/OK" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /users/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Users]
+      summary: 用户详情
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+    put:
+      tags: [Users]
+      summary: 更新用户
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserInput" }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+    delete:
+      tags: [Users]
+      summary: 软删除用户
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+  /users/{id}/roles:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      tags: [Users]
+      summary: 替换用户角色
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role_ids: { type: array, items: { type: integer } }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+  /roles:
+    get:
+      tags: [RBAC]
+      summary: 角色列表
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+    post:
+      tags: [RBAC]
+      summary: 创建角色
+      responses:
+        "201": { $ref: "#/components/responses/OK" }
+  /roles/options:
+    get:
+      tags: [RBAC]
+      summary: 角色选项
+      parameters:
+        - { name: keyword, in: query, description: 角色编码或名称模糊匹配, schema: { type: string } }
+        - $ref: "#/components/parameters/OptionIDs"
+      responses:
+        "200": { $ref: "#/components/responses/Options" }
+        "400": { $ref: "#/components/responses/InvalidArgument" }
+  /roles/{id}/status:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      tags: [RBAC]
+      summary: 启用或停用角色
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [enabled, disabled] }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+  /roles/{id}/menus:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      tags: [RBAC]
+      summary: 替换角色菜单授权并刷新 Casbin 策略
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                menu_ids:
+                  type: array
+                  items: { type: integer, format: int64 }
+                  description: 显式授权节点 ID，服务端补全祖先
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+  /menus:
+    get:
+      tags: [RBAC]
+      summary: 菜单树或扁平列表（flat=true）
+      parameters:
+        - { name: flat, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+    post:
+      tags: [RBAC]
+      summary: 创建目录、菜单或按钮
+      responses:
+        "201": { $ref: "#/components/responses/OK" }
+  /apis:
+    get:
+      tags: [RBAC]
+      summary: API 资源列表
+      parameters:
+        - $ref: "#/components/parameters/ListPage"
+        - $ref: "#/components/parameters/ListPageSize"
+        - { name: keyword, in: query, description: 路径、名称或分组模糊匹配, schema: { type: string } }
+        - { name: method, in: query, description: HTTP 方法精确匹配, schema: { type: string } }
+        - $ref: "#/components/parameters/ListStatus"
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+        "400": { $ref: "#/components/responses/InvalidArgument" }
+  /apis/options:
+    get:
+      tags: [RBAC]
+      summary: API 资源选项
+      parameters:
+        - { name: keyword, in: query, description: 路径、名称或分组模糊匹配, schema: { type: string } }
+        - $ref: "#/components/parameters/OptionIDs"
+      responses:
+        "200": { $ref: "#/components/responses/Options" }
+        "400": { $ref: "#/components/responses/InvalidArgument" }
+  /apis/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      tags: [RBAC]
+      summary: 更新 API 资源并刷新 Casbin 策略
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method, path, name]
+              properties:
+                method: { type: string, description: 支持 GET、POST、PUT、PATCH、DELETE，服务端转为大写 }
+                path: { type: string, description: 必须以 /api/v1/ 开头 }
+                name: { type: string }
+                group_name: { type: string }
+                status: { type: string, enum: [enabled, disabled], default: enabled }
+      responses:
+        "200": { $ref: "#/components/responses/OKNoData" }
+        "400": { $ref: "#/components/responses/InvalidArgument" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /positions:
+    get:
+      tags: [RBAC]
+      summary: 岗位列表
+      parameters:
+        - $ref: "#/components/parameters/ListPage"
+        - $ref: "#/components/parameters/ListPageSize"
+        - { name: keyword, in: query, description: 岗位编码或名称模糊匹配, schema: { type: string } }
+        - $ref: "#/components/parameters/ListStatus"
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+        "400": { $ref: "#/components/responses/InvalidArgument" }
+  /positions/options:
+    get:
+      tags: [RBAC]
+      summary: 岗位选项
+      parameters:
+        - { name: keyword, in: query, description: 岗位编码或名称模糊匹配, schema: { type: string } }
+        - $ref: "#/components/parameters/OptionIDs"
+      responses:
+        "200": { $ref: "#/components/responses/Options" }
+        "400": { $ref: "#/components/responses/InvalidArgument" }
+  /logs:
+    get:
+      tags: [Audit]
+      summary: 日志查询
+      parameters:
+        - $ref: "#/components/parameters/ListPage"
+        - $ref: "#/components/parameters/ListPageSize"
+        - { name: type, in: query, schema: { type: string, enum: [operation, login, request] } }
+        - { name: username, in: query, description: 用户名模糊匹配, schema: { type: string } }
+        - { name: module, in: query, description: 模块精确匹配, schema: { type: string } }
+        - { name: action, in: query, description: 操作动作精确匹配, schema: { type: string } }
+        - $ref: "#/components/parameters/RequestID"
+        - { name: method, in: query, description: HTTP 方法精确匹配, schema: { type: string } }
+        - { name: route_path, in: query, description: 路由路径模糊匹配, schema: { type: string } }
+        - { name: success, in: query, description: 按登录是否成功过滤, schema: { type: boolean } }
+        - { name: result, in: query, description: 日志结果精确匹配, schema: { type: string } }
+        - { name: mine, in: query, description: 仅查看当前用户的日志, schema: { type: boolean, default: false } }
+        - $ref: "#/components/parameters/LogStartAt"
+        - $ref: "#/components/parameters/LogEndAt"
+      responses:
+        "200": { $ref: "#/components/responses/LogPage" }
+        "400": { $ref: "#/components/responses/InvalidArgument" }
+  /dict-types:
+    get:
+      tags: [Dictionary]
+      summary: 字典类型列表
+      parameters:
+        - $ref: "#/components/parameters/ListPage"
+        - $ref: "#/components/parameters/ListPageSize"
+        - { name: keyword, in: query, description: 编码或名称模糊匹配, schema: { type: string } }
+        - { name: code, in: query, description: 编码精确匹配, schema: { type: string } }
+        - { name: name, in: query, description: 名称模糊匹配, schema: { type: string } }
+        - $ref: "#/components/parameters/ListStatus"
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+        "400": { $ref: "#/components/responses/InvalidArgument" }
+  /dict-items:
+    get:
+      tags: [Dictionary]
+      summary: 字典项列表
+      parameters:
+        - { name: dict_type_id, in: query, required: true, schema: { type: integer } }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+    post:
+      tags: [Dictionary]
+      summary: 创建字典项
+      requestBody:
+        $ref: "#/components/requestBodies/DictItemInput"
+      responses:
+        "201": { $ref: "#/components/responses/OK" }
+        "400": { $ref: "#/components/responses/InvalidArgument" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /dict-items/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      tags: [Dictionary]
+      summary: 更新字典项
+      requestBody:
+        $ref: "#/components/requestBodies/DictItemInput"
+      responses:
+        "200": { $ref: "#/components/responses/OKNoData" }
+        "400": { $ref: "#/components/responses/InvalidArgument" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      tags: [Dictionary]
+      summary: 删除字典项
+      responses:
+        "200": { $ref: "#/components/responses/OKNoData" }
+        "400": { $ref: "#/components/responses/InvalidArgument" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /dicts/{code}:
+    get:
+      tags: [Dictionary]
+      summary: 按编码读取启用的字典项
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+        - { name: bypass_cache, in: query, description: 为 true 时直接读取数据库, schema: { type: boolean, default: false } }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+        "400": { $ref: "#/components/responses/InvalidArgument" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /files:
+    get:
+      tags: [Files]
+      summary: 文件列表
+      parameters:
+        - $ref: "#/components/parameters/ListPage"
+        - $ref: "#/components/parameters/ListPageSize"
+        - { name: keyword, in: query, description: 原始文件名模糊匹配, schema: { type: string } }
+        - { name: file_type, in: query, description: 文件类型精确匹配, schema: { type: string } }
+        - { name: source, in: query, description: 来源精确匹配, schema: { type: string } }
+        - { name: provider, in: query, description: 存储提供方精确匹配, schema: { type: string } }
+        - { name: scan_status, in: query, description: 扫描状态精确匹配, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+    post:
+      tags: [Files]
+      summary: 上传文件（multipart/form-data）
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                source: { type: string, enum: [user_upload] }
+                biz_type: { type: string }
+                biz_id: { type: string }
+      responses:
+        "201": { $ref: "#/components/responses/OK" }
+  /files/{id}/download-ticket:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Files]
+      summary: 为通过安全扫描的文件签发有效期 60 秒的一次性下载票据
+      responses:
+        "200":
+          description: 票据位于响应信封的 data.ticket 字段
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [ticket]
+                    properties:
+                      ticket: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: 无下载权限 }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /files/{id}/download:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Files]
+      security: []
+      summary: 消费一次性票据并流式下载文件
+      parameters:
+        - { name: ticket, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Binary file; only files with scan_status=clean can be downloaded
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /files/rescan-all:
+    post:
+      tags: [Files]
+      summary: Re-queue all active files in the tenant for security scanning (all-scope administrators only)
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+        "403": { $ref: "#/components/responses/Unauthorized" }
+  /files/{id}/rescan:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Files]
+      summary: Re-queue a file for security scanning
+      responses:
+        "200":
+          description: Updated file metadata
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/File" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /tenants:
+    get:
+      tags: [Tenants]
+      summary: List tenants (platform super administrator only)
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+        "403": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Tenants]
+      summary: Provision a tenant with its first administrator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, code, admin_username, admin_password]
+              properties:
+                name: { type: string }
+                code: { type: string, pattern: '^[a-z][a-z0-9_:.-]{1,99}$' }
+                package_id: { type: integer }
+                org_name: { type: string }
+                admin_username: { type: string }
+                admin_nickname: { type: string }
+                admin_password: { type: string, format: password, minLength: 12 }
+      responses:
+        "201": { $ref: "#/components/responses/OK" }
+        "403": { $ref: "#/components/responses/Unauthorized" }
+  /jobs:
+    get:
+      tags: [Jobs]
+      summary: 任务列表
+      parameters:
+        - $ref: "#/components/parameters/ListPage"
+        - $ref: "#/components/parameters/ListPageSize"
+        - { name: name, in: query, description: 任务名称模糊匹配, schema: { type: string } }
+        - $ref: "#/components/parameters/ListStatus"
+      responses:
+        "200": { $ref: "#/components/responses/JobPage" }
+        "400": { $ref: "#/components/responses/InvalidArgument" }
+    post:
+      tags: [Jobs]
+      summary: 创建定时任务
+      requestBody:
+        $ref: "#/components/requestBodies/JobInput"
+      responses:
+        "201": { $ref: "#/components/responses/OK" }
+        "400": { $ref: "#/components/responses/InvalidArgument" }
+  /jobs/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    put:
+      tags: [Jobs]
+      summary: 更新定时任务
+      requestBody:
+        $ref: "#/components/requestBodies/JobInput"
+      responses:
+        "200": { $ref: "#/components/responses/OKNoData" }
+        "400": { $ref: "#/components/responses/InvalidArgument" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /jobs/{id}/trigger:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Jobs]
+      summary: 手动执行任务
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, maxLength: 128 } }
+      responses:
+        "201": { $ref: "#/components/responses/OK" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /jobs/{id}/runs:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Jobs]
+      summary: 任务运行记录
+      responses:
+        "200": { $ref: "#/components/responses/OK" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: 服务端生成的不透明 Access Token
+  parameters:
+    OptionIDs:
+      name: ids
+      in: query
+      description: 逗号分隔的正整数 ID。只传 ids 时按 ID 回显，包含停用项。同时传 keyword 时，回显项排在搜索结果前。
+      schema: { type: string, example: "1,2,3" }
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+    ListPage:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    ListPageSize:
+      name: page_size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    ListStatus:
+      name: status
+      in: query
+      description: 状态精确匹配，省略或留空时列出所有状态
+      schema: { type: string, enum: [enabled, disabled] }
+    RequestID:
+      name: request_id
+      in: query
+      description: 请求 ID 精确匹配
+      schema: { type: string }
+    LogStartAt:
+      name: start_at
+      in: query
+      description: RFC3339 起点，包含边界。两端均给出时，起点须不晚于终点，且相差最多 90 天（2160 小时）。
+      schema: { type: string, format: date-time }
+    LogEndAt:
+      name: end_at
+      in: query
+      description: RFC3339 终点，包含边界。可单独使用。
+      schema: { type: string, format: date-time }
+  requestBodies:
+    DictItemInput:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [dict_type_id, label, value]
+            properties:
+              dict_type_id: { type: integer, format: int64, minimum: 1 }
+              label: { type: string, description: 去除首尾空白后长度为 1 至 100 字节 }
+              value: { type: string, description: 去除首尾空白后长度为 1 至 100 字节 }
+              color: { type: string, description: 去除首尾空白后最多 32 字节 }
+              sort: { type: integer }
+              status: { type: string, enum: [enabled, disabled], default: enabled }
+    JobInput:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, job_type, target_key, cron_expr]
+            properties:
+              name: { type: string, maxLength: 100 }
+              job_type: { type: string, enum: [go, http] }
+              target_key: { type: string, description: 目标必须通过服务端允许名单校验 }
+              params_json:
+                type: string
+                default: "{}"
+                description: 字段内容必须为合法 JSON，最多 4096 字节。省略或留空时使用空对象。
+              cron_expr:
+                type: string
+                description: 五字段 Cron 表达式或调度器支持的描述符（如 @daily）。
+              timeout_seconds: { type: integer, maximum: 3600, default: 60 }
+              status: { type: string, enum: [enabled, disabled], default: disabled }
+  responses:
+    Options:
+      description: 成功。搜索只返回启用项，按 ID 回显可包含停用项。总计最多 50 条。
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message, data]
+            properties:
+              code: { type: integer, const: 0 }
+              message: { type: string, example: ok }
+              request_id: { type: string }
+              data:
+                type: array
+                maxItems: 50
+                items:
+                  type: object
+                  required: [id, label, status]
+                  properties:
+                    id: { type: integer, format: int64 }
+                    label: { type: string, description: 资源名称 }
+                    status: { type: string, enum: [enabled, disabled] }
+    OK:
+      description: 成功，返回标准响应信封。列表响应通过 data 返回 items、total、page 和 page_size。
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: { type: integer, example: 0 }
+              message: { type: string, example: ok }
+              data: {}
+              request_id: { type: string }
+    OKNoData:
+      description: 成功（X-7），以 HTTP 200 返回标准响应信封，省略 data 字段。
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message]
+            properties:
+              code: { type: integer, const: 0 }
+              message: { type: string, example: ok }
+              request_id: { type: string }
+    InvalidArgument:
+      description: 参数校验失败（业务码 40000）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: 40000, message: invalid argument }
+    NotFound:
+      description: 资源不存在（业务码 40400）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: 40400, message: resource not found }
+    LogPage:
+      description: 日志分页
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: { type: integer, example: 0 }
+              message: { type: string }
+              request_id: { type: string }
+              data:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/LogView" }
+                  total: { type: integer }
+                  page: { type: integer }
+                  page_size: { type: integer }
+    JobPage:
+      description: 任务分页
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: { type: integer, example: 0 }
+              message: { type: string }
+              request_id: { type: string }
+              data:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/JobView" }
+                  total: { type: integer }
+                  page: { type: integer }
+                  page_size: { type: integer }
+    UserPage:
+      description: User page
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: { type: integer, example: 0 }
+              message: { type: string }
+              data:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/User" }
+                  total: { type: integer }
+                  page: { type: integer }
+                  page_size: { type: integer }
+    Unauthorized:
+      description: Missing, expired, revoked or replayed session
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooManyRequests:
+      description: Login rate limit
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Unique constraint or concurrent state conflict
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    LogView:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        type: { type: string, enum: [operation, login, request] }
+        tenant_id: { type: integer, format: int64 }
+        user_id: { type: integer, format: int64 }
+        username: { type: string }
+        module: { type: string }
+        action: { type: string }
+        target_type: { type: string }
+        target_id: { type: string }
+        detail_json: { type: string, description: JSON 文本 }
+        request_id: { type: string }
+        method: { type: string }
+        route_path: { type: string }
+        status: { type: integer }
+        latency_ms: { type: integer, format: int64 }
+        result: { type: string, enum: [succeeded, denied, failed, ''], description: 历史操作日志为空 }
+        status_code: { type: integer }
+        success: { type: [boolean, "null"], description: 仅登录日志有值 }
+        reason_code: { type: string }
+        user_agent: { type: string }
+        session_id: { type: [integer, "null"], format: int64 }
+        created_at: { type: string, example: '2026-01-01 00:00:00' }
+    JobView:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        job_type: { type: string, enum: [go, http] }
+        target_key: { type: string }
+        params_json: { type: string }
+        cron_expr: { type: string }
+        timeout_seconds: { type: integer }
+        status: { type: string, enum: [enabled, disabled] }
+        created_at: { type: string, example: '2026-01-01 00:00:00' }
+        next_run_at: { type: [string, "null"], example: '2026-01-01 03:00:00', description: 启用任务的下次预计执行时间 }
+    Error:
+      type: object
+      properties:
+        code: { type: integer, example: 40102 }
+        message: { type: string }
+        request_id: { type: string }
+    User:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+        nickname: { type: string }
+        email: { type: string }
+        phone: { type: string }
+        org_id: { type: integer, format: int64, nullable: true }
+        org_name: { type: string }
+        status: { type: string, enum: [enabled, disabled] }
+        role_ids: { type: array, items: { type: integer } }
+        role_names: { type: array, items: { type: string } }
+        position_ids: { type: array, items: { type: integer } }
+        position_names: { type: array, items: { type: string } }
+    UserInput:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 3, maxLength: 64 }
+        password: { type: string, format: password, minLength: 12 }
+        nickname: { type: string }
+        email: { type: string }
+        phone: { type: string }
+        org_id: { type: integer, nullable: true }
+        status: { type: string, enum: [enabled, disabled] }
+        role_ids: { type: array, items: { type: integer } }
+        position_ids: { type: array, items: { type: integer } }
+    Menu:
+      type: object
+      properties:
+        id: { type: integer }
+        parent_id: { type: integer, nullable: true }
+        type: { type: string, enum: [directory, menu, button] }
+        code: { type: string }
+        name: { type: string }
+        path: { type: string }
+        component: { type: string }
+        perm_code: { type: string }
+        icon: { type: string }
+        sort: { type: integer }
+        children:
+          type: array
+          items: { $ref: "#/components/schemas/Menu" }
+    Profile:
+      type: object
+      properties:
+        user: { $ref: "#/components/schemas/User" }
+        roles: { type: array, items: { type: string } }
+        permissions: { type: array, items: { type: string } }
+        menus:
+          type: array
+          items: { $ref: "#/components/schemas/Menu" }
+        features:
+          type: object
+          properties:
+            tenant: { type: boolean }
+    LoginResult:
+      type: object
+      properties:
+        access_token: { type: string }
+        access_expires_at: { type: string, format: date-time }
+        profile: { $ref: "#/components/schemas/Profile" }
+        mfa_required: { type: boolean }
+        mfa_challenge_type: { type: string, enum: [enroll, verify] }
+        mfa_challenge_token: { type: string }
+        recovery_codes:
+          description: Returned only on successful enrollment confirmation.
+          type: array
+          items: { type: string }
+    LoginEnvelope:
+      type: object
+      properties:
+        code: { type: integer, example: 0 }
+        message: { type: string }
+        data: { $ref: "#/components/schemas/LoginResult" }
+        request_id: { type: string }
+    MFASetup:
+      type: object
+      required: [secret, otpauth_url]
+      properties:
+        secret: { type: string }
+        otpauth_url: { type: string, format: uri }
+    File:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        original_name: { type: string }
+        mime: { type: string }
+        size_bytes: { type: integer, format: int64 }
+        sha256: { type: string }
+        file_type: { type: string, enum: [image, document, media, archive, other] }
+        source: { type: string, enum: [user_upload, system_generated, import, job_output] }
+        provider: { type: string }
+        scan_status: { type: string, enum: [pending_scan, scanning, clean, infected, failed] }
+        scan_engine: { type: string }
+        scan_signature_version: { type: string }
+        scanned_at: { type: string, format: date-time, nullable: true }
+        scan_duration_ms: { type: integer, format: int64 }
+        scan_result: { type: string }
+        scan_error: { type: string }
+        scan_attempts: { type: integer }
+        created_at: { type: string, format: date-time }
+    Session:
+      type: object
+      properties:
+        id: { type: integer }
+        device_name: { type: string }
+        ip: { type: string }
+        user_agent: { type: string }
+        last_seen_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        current: { type: boolean }

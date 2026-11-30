@@ -1,0 +1,16 @@
+#!/bin/sh
+# 容器初始化时创建 RLS 运行角色。口令来自环境变量 RUNTIME_DB_PASSWORD（compose 注入）。
+set -eu
+: "${RUNTIME_DB_PASSWORD:?RUNTIME_DB_PASSWORD is required}"
+psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -v runtime_pw="$RUNTIME_DB_PASSWORD" <<'SQL'
+SELECT format('CREATE ROLE keel_runtime LOGIN PASSWORD %L NOSUPERUSER NOBYPASSRLS', :'runtime_pw')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'keel_runtime')
+\gexec
+SQL
+psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d keel <<'SQL'
+GRANT USAGE ON SCHEMA public TO keel_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO keel_runtime;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO keel_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO keel_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO keel_runtime;
+SQL

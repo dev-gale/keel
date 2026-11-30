@@ -1,0 +1,95 @@
+app:
+  name: keel-admin
+  env: local
+  http_addr: ":8080"
+  trusted_proxies: []
+  cors_allowed_origins: ["http://localhost:8000", "http://127.0.0.1:8000"]
+  shutdown_timeout: 10s
+
+database:
+  # 口令必须通过环境变量注入：RUNTIME_DATABASE_DSN（或直接配到本文件，但不要提交真实口令）
+  runtime_dsn: "postgres://keel_runtime@127.0.0.1:5439/keel?sslmode=disable"
+  dsn: "postgres://vainback@127.0.0.1:5439/keel?sslmode=disable"
+  max_open_conns: 20
+  max_idle_conns: 10
+  conn_max_lifetime: 1h
+
+redis:
+  addr: "127.0.0.1:6379"
+  password: ""
+  db: 0
+
+auth:
+  # 必填：至少 32 字符随机串，通过 AUTH_HASH_SECRET 注入
+  hash_secret: ""
+  access_ttl: 15m
+  refresh_ttl: 168h
+  session_absolute_ttl: 720h
+  max_sessions_per_user: 10
+  cookie_name: "keel_refresh"
+  cookie_secure: false
+  cookie_same_site: "lax"
+  login_max_failures: 5
+  login_window: 1m
+  password_min_length: 12
+  mfa:
+    enabled: true
+    require_super: false
+    issuer: "Keel"
+    # 必填：至少 32 字符，通过 MFA_ENCRYPTION_KEY 注入
+    encryption_key: ""
+    challenge_ttl: 5m
+    recovery_codes: 10
+  oidc:
+    enabled: false
+    frontend_url: "http://localhost:8000"
+    providers: []
+  captcha_enabled: false
+
+admin:
+  username: "admin"
+  # 必填：通过 ADMIN_PASSWORD 注入（至少 12 位且满足复杂度）
+  password: ""
+
+features:
+  tenant_enabled: true
+
+storage:
+  default_provider: "local"
+  local_root: "./data/uploads"
+  max_upload_mb: 20
+  qiniu:
+    access_key: ""
+    secret_key: ""
+    bucket: ""
+    domain: ""
+  cos:
+    secret_id: ""
+    secret_key: ""
+    bucket: ""
+    region: ""
+    base_url: ""
+
+jobs:
+  http_targets: {}
+
+scanning:
+  enabled: true
+  engine: "noop"
+  address: ""
+  timeout: 30s
+  max_scan_mb: 20
+  batch_size: 20
+  max_attempts: 3
+  inline_scan: true
+
+observability:
+  metrics_enabled: true
+  metrics_addr: "127.0.0.1:19090"
+  otel_enabled: false
+  otel_endpoint: ""
+  otel_insecure: true
+  otel_sample_rate: 1.0
+  otel_timeout: 10s
+  pprof_enabled: true
+  pprof_addr: "127.0.0.1:6060"

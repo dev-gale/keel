@@ -1,0 +1,94 @@
+app:
+  name: keel-admin
+  env: production
+  http_addr: ":8080"
+  trusted_proxies: ["172.16.0.0/12"]
+  cors_allowed_origins: ["https://admin.example.com"]
+  shutdown_timeout: 15s
+
+database:
+  runtime_dsn: "postgres://keel_runtime:CHANGE_ME@postgres:5432/keel?sslmode=require"
+  dsn: "postgres://admin:CHANGE_ME@postgres:5432/keel?sslmode=require"
+  max_open_conns: 50
+  max_idle_conns: 20
+  conn_max_lifetime: 1h
+
+redis:
+  addr: "redis:6379"
+  password: "CHANGE_ME"
+  db: 0
+
+auth:
+  hash_secret: "CHANGE_TO_AT_LEAST_32_RANDOM_CHARACTERS"
+  access_ttl: 15m
+  refresh_ttl: 168h
+  session_absolute_ttl: 720h
+  max_sessions_per_user: 10
+  cookie_name: "keel_refresh"
+  cookie_secure: true
+  cookie_same_site: "none"
+  login_max_failures: 5
+  login_window: 1m
+  password_min_length: 12
+  mfa:
+    enabled: true
+    require_super: true
+    issuer: "Keel"
+    encryption_key: "CHANGE_TO_AT_LEAST_32_CHARACTERS_MFA_KEY"
+    challenge_ttl: 5m
+    recovery_codes: 10
+  oidc:
+    enabled: false
+    frontend_url: "https://admin.example.com"
+    providers: []
+  captcha_enabled: true
+
+admin:
+  username: "admin"
+  password: ""
+
+features:
+  tenant_enabled: true
+
+storage:
+  default_provider: "local"
+  local_root: "/var/lib/keel/uploads"
+  max_upload_mb: 20
+  qiniu:
+    access_key: ""
+    secret_key: ""
+    bucket: ""
+    domain: ""
+  cos:
+    secret_id: ""
+    secret_key: ""
+    bucket: ""
+    region: ""
+    base_url: ""
+
+jobs:
+  http_targets: {}
+
+scanning:
+  enabled: true
+  engine: "clamav"
+  address: "clamav:3310"
+  timeout: 30s
+  max_scan_mb: 20
+  batch_size: 20
+  max_attempts: 3
+  inline_scan: false
+
+observability:
+  metrics_enabled: true
+  metrics_addr: ":9090"
+  # Non-loopback ops listeners require a Bearer token (constant-time compared).
+  ops:
+    auth_token: "generate-with-openssl-rand-hex-24-and-replace"
+  otel_enabled: false
+  otel_endpoint: ""
+  otel_insecure: false
+  otel_sample_rate: 0.1
+  otel_timeout: 10s
+  pprof_enabled: false
+  pprof_addr: ""

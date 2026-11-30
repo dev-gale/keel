@@ -1,0 +1,13 @@
+.git
+.github
+.DS_Store
+**/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+server/data
+backups
+*.log
+frontend-legacy
+frontend/.umi
+frontend/.umi-production
