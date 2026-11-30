@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>原型 · MCP Server — Keel</title>
+<!--
+  原型对应真实组件（实施时替换）：
+  - 连接信息代码块 → Card + Typography.Text{code} 可复制（URL 动态取 window.location.origin）
+  - 工具清单表 → ProTable（静态展示 tools/list 结果，name/description/只读标记）
+  - curl 验证块 → Card + 代码块
+  - 客户端接入步骤 → Steps 组件（Claude Desktop / mcp-remote 桥接 / 通用客户端）
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Segoe UI", sans-serif; background: #f0f2f5; color: rgba(0,0,0,.88); font-size: 14px; }
+  .topbar { height: 56px; background: #fff; border-bottom: 1px solid #f0f0f0; display: flex; align-items: center; padding: 0 24px; gap: 24px; }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
+  .logo .mark { width: 28px; height: 28px; border-radius: 6px; background: #1677ff; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  .nav { display: flex; gap: 8px; margin-left: auto; }
+  .nav a { color: rgba(0,0,0,.88); text-decoration: none; padding: 6px 12px; border-radius: 6px; }
+  .nav a.group { color: #1677ff; background: #e6f4ff; }
+  .nav a.active { color: #1677ff; }
+  .page { max-width: 1200px; margin: 0 auto; padding: 16px 24px 40px; }
+  .crumb { color: rgba(0,0,0,.45); font-size: 13px; margin: 8px 0 12px; }
+  .crumb b { color: rgba(0,0,0,.88); }
+  .header h1 { font-size: 20px; }
+  .header p { color: rgba(0,0,0,.45); margin: 6px 0 16px; line-height: 1.7; }
+  .card { background: #fff; border-radius: 8px; border: 1px solid #f0f0f0; padding: 20px 24px; margin-bottom: 16px; }
+  .card h3 { font-size: 15px; margin-bottom: 12px; }
+  pre.code { background: #16181d; color: #d6deeb; padding: 16px 20px; border-radius: 8px; font: 12.5px/1.8 "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; }
+  pre.code .k { color: #c792ea; }
+  pre.code .u { color: #82aaff; }
+  pre.code .cm { color: #5c6773; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th { text-align: left; color: rgba(0,0,0,.45); font-weight: 400; border-bottom: 1px solid #f0f0f0; padding: 8px 12px; }
+  td { padding: 10px 12px; border-bottom: 1px solid #f5f5f5; }
+  td code { background: #f5f5f5; padding: 1px 6px; border-radius: 4px; font-size: 12.5px; }
+  .ro { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 4px; background: #f6ffed; color: #52c41a; border: 1px solid #b7eb8f; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  ol.steps { padding-left: 20px; line-height: 2.1; color: rgba(0,0,0,.75); }
+  ol.steps code { background: #f5f5f5; padding: 1px 6px; border-radius: 4px; font-size: 12.5px; }
+  .warn { background: #fffbe6; border: 1px solid #ffe58f; border-radius: 8px; padding: 12px 16px; font-size: 13px; color: #874d00; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="logo"><span class="mark">K</span> Keel</div>
+    <div class="nav">
+      <a href="#">工作台</a><a href="#">系统管理</a><a href="#">基础设施</a>
+      <a class="group" href="#">AI 集成</a>
+      <a href="#">LLMs.txt</a><a href="#">Agent Skills</a><a class="active" href="#">MCP Server</a>
+    </div>
+  </div>
+  <div class="page">
+    <div class="crumb">AI 集成 / <b>MCP Server</b></div>
+    <div class="header">
+      <h1>MCP Server</h1>
+      <p>仓库内置 Model Context Protocol 服务器（Streamable HTTP 传输，挂载于 /mcp）。Bearer Token 走现有 Casbin 鉴权，仅暴露只读工具集——让 Claude Desktop 等客户端直接查询系统数据。</p>
+    </div>
+
+    <div class="warn">⚠ 安全建议：为 AI 客户端创建专用低权限角色（仅授予查询类菜单），不要使用超级管理员 Token 接入 MCP。</div>
+
+    <div class="card">
+      <h3>连接信息</h3>
+      <pre class="code"><span class="cm"># 端点（Streamable HTTP）</span>
+POST <span class="u">http://localhost:8080/mcp</span>
+
+<span class="cm"># 请求头</span>
+Authorization: Bearer &lt;accessToken&gt;   <span class="cm"># 登录 /api/v1/auth/login 获取</span>
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+<span class="cm"># 握手（initialize）</span>
+{ <span class="k">"jsonrpc"</span>: "2.0", <span class="k">"id"</span>: 1, <span class="k">"method"</span>: "initialize",
+  <span class="k">"params"</span>: { "protocolVersion": "2025-03-26",
+             "clientInfo": { "name": "my-agent" } } }</pre>
+    </div>
+
+    <div class="card">
+      <h3>只读工具集（tools/list 响应）</h3>
+      <table>
+        <tr><th>工具</th><th>说明</th><th>关键参数</th><th>能力</th></tr>
+        <tr><td><code>list_users</code></td><td>分页查询用户</td><td><code>page, page_size, status?</code></td><td><span class="ro">只读</span></td></tr>
+        <tr><td><code>get_system_status</code></td><td>健康检查与依赖状态</td><td><code>—</code></td><td><span class="ro">只读</span></td></tr>
+        <tr><td><code>query_logs</code></td><td>查询统一审计日志</td><td><code>type?, username?, result?, start_at?, end_at?</code></td><td><span class="ro">只读</span></td></tr>
+        <tr><td><code>list_skills</code></td><td>列出官方操作技能</td><td><code>—</code></td><td><span class="ro">只读</span></td></tr>
+        <tr><td><code>get_skill</code></td><td>读取技能正文</td><td><code>name</code></td><td><span class="ro">只读</span></td></tr>
+        <tr><td><code>get_dict_items</code></td><td>按类型码查询字典项</td><td><code>type_code</code></td><td><span class="ro">只读</span></td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>curl 验证</h3>
+      <pre class="code"><span class="cm"># 1. 登录拿 accessToken（加密帧，也可用 Skills 页的登录技能）</span>
+<span class="cm"># 2. initialize 握手</span>
+curl -X POST http://localhost:8080/mcp \
+  -H <span class="u">"Authorization: Bearer $TOKEN"</span> \
+  -H <span class="u">"Content-Type: application/json"</span> \
+  -H <span class="u">"Accept: application/json"</span> \
+  -d <span class="u">'{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}'</span>
+
+<span class="cm"># 3. 调用工具</span>
+curl -X POST http://localhost:8080/mcp \
+  -H <span class="u">"Authorization: Bearer $TOKEN"</span> -H <span class="u">"Content-Type: application/json"</span> \
+  -d <span class="u">'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_system_status","arguments":{}}}'</span></pre>
+    </div>
+
+    <div class="card">
+      <h3>客户端接入步骤</h3>
+      <ol class="steps">
+        <li>登录管理后台获取 Access Token（或为 AI 创建专用低权限账号后登录）</li>
+        <li><b>Claude Desktop</b>：配置 <code>mcp-remote</code> 桥接 —— <code>claude mcp add keel -- npx mcp-remote http://localhost:8080/mcp --header "Authorization: Bearer $TOKEN"</code></li>
+        <li><b>通用 MCP 客户端</b>：直接以 Streamable HTTP 模式连接 <code>/mcp</code> 端点，先 initialize 再 tools/list</li>
+        <li>验证：<code>tools/call get_system_status</code> 应返回 postgres/redis 依赖状态</li>
+      </ol>
+    </div>
+  </div>
+</body>
+</html>

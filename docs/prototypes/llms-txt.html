@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>原型 · LLMs.txt — Keel</title>
+<!--
+  原型对应真实组件（实施时替换）：
+  - 顶部导航 → ProLayout（菜单「AI 集成 > LLMs.txt」）
+  - 页头说明区 → PageContainer header（title/description/extra）
+  - llms.txt 内容块 → Card + Typography.Text{code} 只读等宽块（数据源 GET /llms.txt）
+  - 复制按钮 → Button(icon=CopyOutlined) + message.success
+  - 消费方接入卡片 → 3×Card（Claude Code/ChatGPT/Cursor）
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Segoe UI", sans-serif; background: #f0f2f5; color: rgba(0,0,0,.88); font-size: 14px; }
+  .topbar { height: 56px; background: #fff; border-bottom: 1px solid #f0f0f0; display: flex; align-items: center; padding: 0 24px; gap: 24px; }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
+  .logo .mark { width: 28px; height: 28px; border-radius: 6px; background: #1677ff; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  .nav { display: flex; gap: 8px; margin-left: auto; align-items: center; }
+  .nav a { color: rgba(0,0,0,.88); text-decoration: none; padding: 6px 12px; border-radius: 6px; }
+  .nav a.active, .nav a.group { color: #1677ff; background: #e6f4ff; }
+  .page { max-width: 1200px; margin: 0 auto; padding: 16px 24px 40px; }
+  .crumb { color: rgba(0,0,0,.45); font-size: 13px; margin: 8px 0 12px; }
+  .crumb b { color: rgba(0,0,0,.88); }
+  .header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 16px; }
+  .header h1 { font-size: 20px; }
+  .header p { color: rgba(0,0,0,.45); margin-top: 6px; }
+  .btn-copy { background: #1677ff; color: #fff; border: none; padding: 7px 16px; border-radius: 6px; font-size: 14px; }
+  .card { background: #fff; border-radius: 8px; border: 1px solid #f0f0f0; padding: 16px 24px; }
+  .card h3 { font-size: 15px; margin-bottom: 12px; }
+  pre.llms { background: #16181d; color: #d6deeb; padding: 20px 24px; border-radius: 8px; font: 12.5px/1.7 "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; }
+  pre.llms .h1 { color: #7ec6ff; font-weight: 700; }
+  pre.llms .h2 { color: #c3e88d; }
+  pre.llms .link { color: #82aaff; }
+  pre.llms .cm { color: #5c6773; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; }
+  .consumer .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 4px; background: #e6f4ff; color: #1677ff; margin-bottom: 8px; }
+  .consumer p { color: rgba(0,0,0,.65); line-height: 1.7; }
+  .consumer code { background: #f5f5f5; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="logo"><span class="mark">K</span> Keel</div>
+    <div class="nav">
+      <a href="#">工作台</a><a href="#">系统管理</a><a href="#">基础设施</a>
+      <a class="group" href="#">AI 集成</a>
+      <a class="active" href="#">LLMs.txt</a><a href="#">Agent Skills</a><a href="#">MCP Server</a>
+    </div>
+  </div>
+  <div class="page">
+    <div class="crumb">AI 集成 / <b>LLMs.txt</b></div>
+    <div class="header">
+      <div>
+        <h1>LLMs.txt</h1>
+        <p>面向 AI 与 LLM 的项目自描述索引（llms.txt 社区规范）。公开路由 <code style="background:#f5f5f5;padding:1px 6px;border-radius:4px">GET /llms.txt</code> 免鉴权返回，供 Claude / ChatGPT / Cursor 等工具直接发现并理解本项目。</p>
+      </div>
+      <button class="btn-copy">⧉ 复制内容</button>
+    </div>
+
+    <div class="card">
+      <h3>生成内容（GET /llms.txt · text/plain）</h3>
+      <pre class="llms"><span class="h1"># Keel</span>
+
+<span class="cm">&gt; 开源企业级后台管理系统。Go 1.27 + Gin + GORM + PostgreSQL 后端，Umi Max + Ant Design v6 前端。
+> 内置 RBAC 权限、字典、文件、定时任务、统一审计日志，接口层支持应用级加密（payload v1）。
+> 对 AI Agent 友好：提供 llms.txt 索引、Agent Skills 技能库与 MCP Server 只读工具集。</span>
+
+<span class="h2">## 公开接口</span>
+- [健康检查](https://demo.keel.dev/health/ready)：postgres/redis 依赖状态
+- [llms.txt（本文件）](https://demo.keel.dev/llms.txt)：AI 文档索引
+
+<span class="h2">## 鉴权与加密</span>
+所有 /api/v1/* 接口需 Bearer Access Token（登录获取），请求与响应体为 payload v1 加密帧。
+MCP Server：POST /mcp（Streamable HTTP），携带同源 Bearer Token，只读工具集。
+
+<span class="h2">## 核心接口（/api/v1）</span>
+- [用户管理](https://demo.keel.dev/api/v1/users)：分页查询、创建、启停、删除
+- [角色与菜单](https://demo.keel.dev/api/v1/roles)：RBAC 角色与菜单授权
+- [字典](https://demo.keel.dev/api/v1/dict-types)：业务枚举字典类型与字典项
+- [统一日志](https://demo.keel.dev/api/v1/logs)：操作/登录/请求三类审计日志
+- [定时任务](https://demo.keel.dev/api/v1/jobs)：任务与执行记录
+- [Agent Skills](https://demo.keel.dev/api/v1/skills)：官方操作技能清单与正文
+
+<span class="h2">## 操作技能（Skills）</span>
+- [user-management](https://demo.keel.dev/api/v1/skills/user-management)：查询与管理后台用户
+- [system-health](https://demo.keel.dev/api/v1/skills/system-health)：健康检查与日志巡检
+- [backup-ops](https://demo.keel.dev/api/v1/skills/backup-ops)：备份恢复操作指引
+
+<span class="h2">## 文档</span>
+- [项目仓库](https://github.com/dev-gale/keel)
+- [部署注意事项](https://github.com/dev-gale/keel/blob/main/docs/deployment-notes.md)
+- [接口延迟基线](https://github.com/dev-gale/keel/blob/main/docs/latency-baseline.md)</pre>
+    </div>
+
+    <div class="grid">
+      <div class="card consumer">
+        <span class="tag">Claude Code</span>
+        <p>在项目根目录执行 <code>claude /init</code> 后，将本页内容粘贴进 <code>CLAUDE.md</code>；或直接把 <code>/llms.txt</code> URL 加入项目上下文，Claude 即可按索引调用接口。</p>
+      </div>
+      <div class="card consumer">
+        <span class="tag">ChatGPT</span>
+        <p>在自定义 GPT / 工程于 Actions 中导入本索引，配合 MCP Server（见「MCP Server」页）即可让 GPT 以工具形式查询系统数据。</p>
+      </div>
+      <div class="card consumer">
+        <span class="tag">Cursor</span>
+        <p>在 <code>.cursorrules</code> 或 Rules 中引用 <code>/llms.txt</code> 内容，Cursor 将按接口分组与鉴权说明生成正确的请求代码。</p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

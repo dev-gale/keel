@@ -1,0 +1,79 @@
+groups:
+  - name: keel-availability
+    rules:
+      - alert: KeelServerDown
+        expr: up{job="keel-server"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Keel API is not scrapeable
+      - alert: PostgresUnavailable
+        expr: dependency_up{component="postgres"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Keel cannot reach PostgreSQL
+      - alert: RedisUnavailable
+        expr: dependency_up{component="redis"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Keel cannot reach Redis
+
+  - name: keel-traffic
+    rules:
+      - alert: High5xxRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_requests_total[5m])), 0.001) > 0.01
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 1% of API requests return 5xx
+      - alert: HighP95Latency
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket[5m]))
+          ) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: API p95 latency is above 500ms
+
+  - name: keel-security
+    rules:
+      - alert: RefreshTokenReplayDetected
+        expr: increase(auth_refresh_replays_total[5m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: A refresh token replay was detected and a session was revoked
+      - alert: AuthorizationReloadFailing
+        expr: increase(authz_reloads_total{result="error"}[10m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: Casbin policy reload is failing
+
+  - name: keel-background-jobs
+    rules:
+      - alert: JobFailures
+        expr: increase(job_runs_total{result="failed"}[15m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Scheduled task failures detected
+      - alert: StorageFailures
+        expr: increase(storage_failures_total[10m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Object storage operations are failing

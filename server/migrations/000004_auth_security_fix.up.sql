@@ -1,0 +1,2 @@
+ALTER TABLE auth_recovery_codes
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();

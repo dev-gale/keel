@@ -1,0 +1,46 @@
+{
+  "name": "keel-admin-web",
+  "private": true,
+  "version": "0.3.0",
+  "scripts": {
+    "dev": "UMI_ENV=dev MOCK=none max dev --port 8000",
+    "start": "UMI_ENV=dev MOCK=none max dev --port 8000",
+    "build": "max build",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint src config tests",
+    "postinstall": "max setup",
+    "e2e": "node tests/e2e/smoke.cjs",
+    "e2e:api": "node tests/e2e/api-flow.cjs"
+  },
+  "dependencies": {
+    "@ant-design/icons": "^6.3.4",
+    "@ant-design/pro-components": "3.1.14-7",
+    "@umijs/max": "^4.7.27",
+    "antd": "^6.6.7",
+    "antd-style": "^4.1.0",
+    "dayjs": "^1.11.23",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.4.13",
+    "@types/node": "^25.6.0",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "playwright": "^1.65.1",
+    "typescript": "^6.0.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "overrides": {
+    "immer": "^9.0.6",
+    "react-router": "^6.30.3",
+    "react-router-dom": "^6.30.3",
+    "decode-uri-component": "^0.5.1",
+    "path-to-regexp": "^8.4.0",
+    "node-fetch": "^3.3.2",
+    "minimatch": "^9.0.5",
+    "esbuild": "^0.25.0"
+  }
+}

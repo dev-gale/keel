@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>原型 · Agent Skills — Keel</title>
+<!--
+  原型对应真实组件（实施时替换）：
+  - 技能卡片网格 → 3×Card（GET /api/v1/skills），点击卡片打开 Drawer
+  - 右侧「技能详情」面板 → antd Drawer（GET /api/v1/skills/{name}，Markdown 渲染 content）
+  - 顶栏/面包屑 → 同 LLMs.txt 原型
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Segoe UI", sans-serif; background: #f0f2f5; color: rgba(0,0,0,.88); font-size: 14px; }
+  .topbar { height: 56px; background: #fff; border-bottom: 1px solid #f0f0f0; display: flex; align-items: center; padding: 0 24px; gap: 24px; }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
+  .logo .mark { width: 28px; height: 28px; border-radius: 6px; background: #1677ff; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  .nav { display: flex; gap: 8px; margin-left: auto; }
+  .nav a { color: rgba(0,0,0,.88); text-decoration: none; padding: 6px 12px; border-radius: 6px; }
+  .nav a.group { color: #1677ff; background: #e6f4ff; }
+  .nav a.active { color: #1677ff; }
+  .page { max-width: 1200px; margin: 0 auto; padding: 16px 24px 40px; }
+  .crumb { color: rgba(0,0,0,.45); font-size: 13px; margin: 8px 0 12px; }
+  .crumb b { color: rgba(0,0,0,.88); }
+  .header h1 { font-size: 20px; }
+  .header p { color: rgba(0,0,0,.45); margin: 6px 0 16px; }
+  .layout { display: grid; grid-template-columns: 1fr 420px; gap: 16px; align-items: start; }
+  .card { background: #fff; border-radius: 8px; border: 1px solid #f0f0f0; padding: 20px; }
+  .card.skill { cursor: pointer; transition: box-shadow .2s; }
+  .card.skill:hover { box-shadow: 0 4px 16px rgba(22,119,255,.12); border-color: #91caff; }
+  .skill .icon { width: 40px; height: 40px; border-radius: 8px; background: #e6f4ff; display: flex; align-items: center; justify-content: center; font-size: 20px; margin-bottom: 12px; }
+  .skill h3 { font-size: 15px; margin-bottom: 6px; }
+  .skill p { color: rgba(0,0,0,.65); line-height: 1.7; margin-bottom: 12px; }
+  .skill .meta { color: rgba(0,0,0,.45); font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px; }
+  .drawer { position: sticky; top: 16px; }
+  .drawer .head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #f0f0f0; padding-bottom: 12px; margin-bottom: 12px; }
+  .drawer .head h3 { font-size: 15px; }
+  .drawer .close { color: rgba(0,0,0,.45); font-size: 14px; }
+  .drawer pre.md { background: #f6f8fa; border-radius: 8px; padding: 16px; font: 12.5px/1.8 "SF Mono", Menlo, monospace; white-space: pre-wrap; color: #333; max-height: 560px; overflow-y: auto; }
+  .drawer pre.md .fm { color: #6a737d; }
+  .drawer pre.md .h1 { color: #1677ff; font-weight: 700; }
+  .drawer pre.md .h2 { color: #1677ff; }
+  .steps { margin-top: 12px; color: rgba(0,0,0,.65); line-height: 2; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="logo"><span class="mark">K</span> Keel</div>
+    <div class="nav">
+      <a href="#">工作台</a><a href="#">系统管理</a><a href="#">基础设施</a>
+      <a class="group" href="#">AI 集成</a>
+      <a href="#">LLMs.txt</a><a class="active" href="#">Agent Skills</a><a href="#">MCP Server</a>
+    </div>
+  </div>
+  <div class="page">
+    <div class="crumb">AI 集成 / <b>Agent Skills</b></div>
+    <div class="header">
+      <h1>Agent Skills</h1>
+      <p>仓库内置的官方操作技能（SKILL.md 规范）。AI Agent 读取技能正文后即可按指引安全地操作本系统；数据源 GET /api/v1/skills（Bearer 鉴权）。</p>
+    </div>
+    <div class="layout">
+      <div>
+        <div class="grid">
+          <div class="card skill">
+            <div class="icon">👤</div>
+            <h3>user-management</h3>
+            <p>用 /api/v1/users 接口查询、查看与禁用后台用户，包含登录获取 Token 与加密请求说明。</p>
+            <div class="meta">skills/user-management/SKILL.md · 点击查看详情</div>
+          </div>
+          <div class="card skill">
+            <div class="icon">🩺</div>
+            <h3>system-health</h3>
+            <p>健康检查端点解读、依赖状态判断与统一日志（GET /logs）巡检步骤。</p>
+            <div class="meta">skills/system-health/SKILL.md · 点击查看详情</div>
+          </div>
+          <div class="card skill">
+            <div class="icon">💾</div>
+            <h3>backup-ops</h3>
+            <p>PostgreSQL 备份与恢复脚本、恢复后校验步骤，对齐内置定时备份任务。</p>
+            <div class="meta">skills/backup-ops/SKILL.md · 点击查看详情</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>新增技能</h3>
+          <p style="color:rgba(0,0,0,.65)">在仓库 <code style="background:#f5f5f5;padding:1px 6px;border-radius:4px">skills/{name}/SKILL.md</code> 添加符合规范的技能文件并提交，本页与 <code style="background:#f5f5f5;padding:1px 6px;border-radius:4px">GET /api/v1/skills</code> 自动收录，无需改代码。</p>
+        </div>
+      </div>
+      <div class="card drawer">
+        <div class="head"><h3>技能详情 · user-management</h3><span class="close">✕</span></div>
+        <pre class="md"><span class="fm">---</span>
+<span class="fm">name: user-management</span>
+<span class="fm">description: 查询与管理后台用户</span>
+<span class="fm">---</span>
+
+<span class="h1"># 用户管理技能</span>
+
+<span class="h2">1. 登录获取 Token</span>
+POST /api/v1/auth/login（应用层加密，见 llms.txt 鉴权说明）
+→ 返回 accessToken（内存保存，15 分钟有效）
+
+<span class="h2">2. 分页查询用户</span>
+GET /api/v1/users?page=1&amp;page_size=20
+Authorization: Bearer &lt;accessToken&gt;
+
+返回字段：id / username / nickname / status（enabled|disabled）
+
+<span class="h2">3. 查看单个用户</span>
+GET /api/v1/users/{id}
+
+<span class="h2">4. 启用 / 停用用户（危险操作，先确认）</span>
+PUT /api/v1/users/{id}/status
+{ "status": "disabled" }
+
+注意：停用会撤销该用户全部会话，不可对超级管理员执行。</pre>
+        <div class="steps">↳ 真实实现：Drawer 组件 + 轻量 Markdown 渲染（标题/代码块/列表/粗体）</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
