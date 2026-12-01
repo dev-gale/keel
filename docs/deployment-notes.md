@@ -43,4 +43,4 @@ docker compose --env-file .env --profile full up -d --build
 - 代理应正确传递来源地址，并在 `TRUSTED_PROXIES` 中仅列可信代理，否则登录限流和审计 IP 可能按代理地址计。`sys_logs` 的 `operation` 保留 30 天、`login` / `request` 保留 180 天；`cleanup_logs` 按批物理清理。
 - 按需备份**新基线实例**：仅为备份进程设置 `BACKUP_DATABASE_DSN`，确保能读取业务数据和迁移状态；`make verify-restore` 使用隔离的维护连接创建临时库验证归档。真实恢复只能指向另一个已初始化角色和 schema、但没有业务对象的空库，不预跑迁移，也不覆盖现有实例。数据库备份只含文件元数据，实际上传对象需单独备份。
 
-完整环境变量、生产校验与命令见官网[部署与运维](https://dev-gale.github.io/keel/guide/deploy/)、[配置项参考](https://dev-gale.github.io/keel/docs/configuration/)和[脚本与命令](https://dev-gale.github.io/keel/docs/scripts/)。
+完整环境变量、生产校验与命令见官网[部署与运维](https://keel.sorks.cn/guide/deploy/)、[配置项参考](https://keel.sorks.cn/docs/configuration/)和[脚本与命令](https://keel.sorks.cn/docs/scripts/)。

@@ -140,21 +140,17 @@ cd /tmp/keel-export && go build ./server/... && cd frontend && npm ci && npm run
 | 发布仓 | `~/code/keel-publish`（脱敏内容 + 连续历史，`main`/`develop` 受保护） |
 | 待补 | `.github/`（workflow 需 `workflow` scope；Issue/PR 模板可直接加） |
 
-## 6. 官网（website/）
+## 6. 官网（独立托管）
 
-`website/` 是独立的 Astro 7.4 + Starlight 0.43 项目，与 `frontend/`（Umi 应用）完全隔离：
-独立的 `package.json` 与 `node_modules`，`.gitignore` / `.dockerignore` 已排除。
+官网 <https://keel.sorks.cn/> 是独立的 Astro + Starlight 静态站，**不随本框架仓库发布**：
+`website/` 已加入 `.gitignore`，本地保留、不进 git，也不再由 GitHub Pages 构建。
 
-```bash
-cd website
-npm install
-npm run dev       # http://localhost:4321/keel/
-npm run build     # 产出 dist/
-```
+自托管部署（nginx + Let's Encrypt）：
 
-内容结构：`src/content/docs/guide/`（框架指南 12 页）、`src/content/docs/docs/`（参考文档 11 页）、
-`src/pages/index.astro`（首页）、`src/pages/preview.astro`（界面预览）。
+- 站点 nginx 配置：[`deploy/nginx/keel.sorks.cn.conf`](../deploy/nginx/keel.sorks.cn.conf)
+- 一键部署脚本：[`scripts/deploy-website.sh`](../scripts/deploy-website.sh)
+  （本地 `npm run build` 后 rsync `dist/` 与 `skills/` 到服务器，再重载 nginx）
+- 证书由服务器上的 certbot 经 `certbot-renew.timer` 自动续期，续期后触发 nginx reload
 
-部署：`.github/workflows/pages.yml` 在 `website/**` 变更时构建并发布到 GitHub Pages。
-**注意**：该 workflow 与 `ci.yml` 一样需要 token 具备 `workflow` scope 才能推送；
-缺 scope 时需从快照中排除 `.github/`。
+更新官网：在本地编辑 `website/` 后，执行
+`KEEL_SITE_HOST=root@<server> ./scripts/deploy-website.sh`。

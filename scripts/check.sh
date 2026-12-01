@@ -20,9 +20,4 @@ npm run typecheck
 npm run lint
 npm run build
 
-echo "==> Website typecheck/build"
-cd "$ROOT/website"
-npm run check
-npm run build
-
 echo "All checks passed"

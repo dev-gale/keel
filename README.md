@@ -2,7 +2,7 @@
 
 > 开箱即用的企业级中后台管理系统 —— 对人和 AI 都友好的控制平面。
 
-[官网](https://dev-gale.github.io/keel/) · [框架指南](https://dev-gale.github.io/keel/guide/introduction/) · [界面预览](https://dev-gale.github.io/keel/preview/) · [更新日志](CHANGELOG.md)
+[官网](https://keel.sorks.cn/) · [框架指南](https://keel.sorks.cn/guide/introduction/) · [界面预览](https://keel.sorks.cn/preview/) · [更新日志](CHANGELOG.md)
 
 Keel（龙骨）是一套完整的开源中后台框架：Go + PostgreSQL 的后端、Ant Design Pro 的前端，内置 RBAC 权限、统一审计、应用层加密，并原生支持 MCP / Agent Skills / llms.txt 三件套——AI Agent 可以像人一样登录、查数据、做巡检。
 
@@ -41,7 +41,7 @@ Compose 使用独立项目 `keel-single`。一次性迁移服务在 `keel_single
 
 ### 从源码运行
 
-需要 Go 1.27+、Node.js 22+、PostgreSQL（推荐 19）和 Redis 8。先按[快速开始](https://dev-gale.github.io/keel/guide/getting-started/)准备隔离依赖和两个数据库角色。在仓库根目录先将 DDL 连接串仅注入 `make migrate-up`（`MIGRATION_DATABASE_DSN`），成功后再以最小权限 `DATABASE_DSN` 和运行所需的环境变量启动 `make dev-server`。API 不在启动时执行迁移。另开终端在 `frontend/` 执行 `npm ci` 和 `npm run dev`。
+需要 Go 1.27+、Node.js 22+、PostgreSQL（推荐 19）和 Redis 8。先按[快速开始](https://keel.sorks.cn/guide/getting-started/)准备隔离依赖和两个数据库角色。在仓库根目录先将 DDL 连接串仅注入 `make migrate-up`（`MIGRATION_DATABASE_DSN`），成功后再以最小权限 `DATABASE_DSN` 和运行所需的环境变量启动 `make dev-server`。API 不在启动时执行迁移。另开终端在 `frontend/` 执行 `npm ci` 和 `npm run dev`。
 
 ### AI 接入
 
@@ -65,11 +65,11 @@ docs/              设计文档（部署注意事项 / AI 集成 / 延迟基线�
 
 ## 文档
 
-**完整文档在官网**：<https://dev-gale.github.io/keel/>
+**完整文档在官网**：<https://keel.sorks.cn/>
 
-- [框架指南](https://dev-gale.github.io/keel/guide/introduction/)：架构设计与技术决策
-- [参考文档](https://dev-gale.github.io/keel/docs/configuration/)：配置、API、迁移、MCP 等
-- [界面预览](https://dev-gale.github.io/keel/preview/)：界面截图与本地启动
+- [框架指南](https://keel.sorks.cn/guide/introduction/)：架构设计与技术决策
+- [参考文档](https://keel.sorks.cn/docs/configuration/)：配置、API、迁移、MCP 等
+- [界面预览](https://keel.sorks.cn/preview/)：界面截图与本地启动
 
 仓库内文档：
 
@@ -77,7 +77,7 @@ docs/              设计文档（部署注意事项 / AI 集成 / 延迟基线�
 - [更新日志](CHANGELOG.md)：各版本变更与升级注意
 - [发布与分支工作流](docs/release-workflow.md)：分支模型、版本号、GitHub 快照同步
 - [部署注意事项](docs/deployment-notes.md)：环境变量总表、迁移说明、加密粘性路由、运维端点
-- [AI 集成指南](https://dev-gale.github.io/keel/guide/ai/)：llms.txt / Skills / MCP 的接入方式
+- [AI 集成指南](https://keel.sorks.cn/guide/ai/)：llms.txt / Skills / MCP 的接入方式
 - [接口延迟基线](docs/latency-baseline.md)：20ms 目标与实测数据
 - 运行中实例自带 `/llms.txt` 索引，可直接交给 AI 阅读
 

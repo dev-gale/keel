@@ -21,7 +21,5 @@ frontend/package-lock.json.tmp
 tmp/agents/
 plugins/*/server/node_modules/
 
-# website (Astro)
-website/node_modules/
-website/dist/
-website/.astro/
+# website 独立托管于 keel.sorks.cn，不随框架仓库发布
+website/
