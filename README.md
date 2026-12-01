@@ -80,6 +80,7 @@ docs/              设计文档（部署注意事项 / AI 集成 / 延迟基线�
 ## 文档
 
 - [项目仓库](https://github.com/dev-gale/keel)
+- [更新日志](CHANGELOG.md)：各版本变更与升级注意
 - [发布与分支工作流](docs/release-workflow.md)：分支模型、版本号、GitHub 快照同步
 - [部署注意事项](docs/deployment-notes.md)：环境变量总表、迁移说明、加密粘性路由、运维端点
 - [AI 集成设计](docs/ai-integration-plan.md)：llms.txt / Skills / MCP 的接口契约

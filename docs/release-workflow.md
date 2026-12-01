@@ -16,7 +16,7 @@
 ## 2. 标准流程
 
 ```
-feature/xxx ──PR──▶ develop ──(冻结)──▶ release/0.3 ──(验收)──▶ main ──▶ tag v0.3.0 + Release
+feature/xxx ──PR──▶ develop ──(冻结)──▶ release/0.3 ──(验收)──▶ main ──▶ tag v0.3.x + Release
                                         ▲                              │
 hotfix/yyy ─────────────────────────────┴──────────────────────────────┘（同时回 develop）
 ```
@@ -79,30 +79,43 @@ gh pr create --base develop --head main --title "chore: 回合并 hotfix"
 
 ## 4. 公开仓库同步（重要）
 
-内部仓库的历史里存在早期明文口令，**绝不能直接 push 到 GitHub**。GitHub 侧接收的是脱敏单提交快照：
+内部仓库的历史里存在早期明文口令，**绝不能直接 push 到 GitHub**。做法是维护一个
+**独立的发布仓** `~/code/keel-publish`：它只有脱敏内容，但拥有**连续的提交历史**。
 
 ```bash
-# 生成快照（排除 .git / node_modules / 产物 / tmp / 本地备份）
+# 首次：从当前线上快照建立发布仓（只做一次）
+gh repo clone dev-gale/keel ~/code/keel-publish     # 或 cp -R 现有快照
+
+# 每次发布：
 rsync -a --delete \
   --exclude='.git' --exclude='node_modules' --exclude='frontend/dist' \
-  --exclude='frontend/src/.umi*' --exclude='plugins' --exclude='scripts/agents' \
+  --exclude='frontend/src/.umi*' --exclude='frontend/.umi*' \
+  --exclude='plugins' --exclude='scripts/agents' \
   --exclude='tmp' --exclude='backups' --exclude='bak' --exclude='reference' \
   --exclude='*.zip' --exclude='.env' --exclude='.env.*' \
-  ~/code/keel/ /tmp/keel-export/
-cp ~/code/keel/.env.example /tmp/keel-export/.env.example
+  --exclude='.github/' \
+  ~/code/keel/ ~/code/keel-publish/
+cp ~/code/keel/.env.example ~/code/keel-publish/.env.example
 
-# 推送快照到对应分支
-cd /tmp/keel-export
-git init -b main
-git remote add origin https://github.com/dev-gale/keel.git
-git add -A && git commit -m "release: 0.4.0"
-git push --force origin main        # 快照线是线性的，允许强推（main 已关强推时改走 PR）
+cd ~/code/keel-publish
+git diff --stat                 # 先看清楚要发布什么
+git add -A
+git commit -m "feat: 本次变更摘要"
+git push origin develop
 ```
 
-发布分支与 tag 同理：`git push --force origin HEAD:release/0.4`。
+**关键规则**
 
-> 由于 GitHub 侧 `main`/`develop` 已禁止强推，实际同步需临时放开保护或走 PR：
-> `gh api -X DELETE repos/dev-gale/keel/branches/main/protection` → 推送 → 重新保护。
+- 发布仓的 `.git` 属于发布线，**不要**用 `git init` 重建——那会产生孤儿提交，
+  丢掉历史，也让 tag 之间失去祖先关系。
+- `.github/` 必须排除：OAuth token 缺 `workflow` scope 时，任何包含
+  `.github/workflows/*` 的推送都会被拒绝
+  （`refusing to allow an OAuth App to create or update workflow ...`）。
+  待授权后再单独补。
+- 推送被拒时用 `git push --porcelain` 看真实原因——普通 stderr 在部分环境下会被吞掉，
+  只看到一句 "failed to push some refs"。
+- 需要覆盖 `main` 前，先临时解除保护：
+  `gh api -X DELETE repos/dev-gale/keel/branches/main/protection` → 推送 → 重新保护。
 
 ### 4.1 同步前检查清单
 
@@ -122,6 +135,7 @@ cd /tmp/keel-export && go build ./server/... && cd frontend && npm ci && npm run
 | 项 | 值 |
 | --- | --- |
 | 常驻分支 | `main`、`develop`、`release/0.3` |
-| 已发布 | `v0.3.0`（Release: 首个开源版本） |
-| 后端迁移 | 000001–000014（`000015` 导航种子迁移在开发中） |
-| 待补 | `.github/workflows/ci.yml`（需 `workflow` scope 的 token） |
+| 已发布 | `v0.3.1`（最新）、`v0.3.0`（首个开源版本），均有 GitHub Release |
+| 后端迁移 | 000001–000015（`000015` 导航种子迁移已上线） |
+| 发布仓 | `~/code/keel-publish`（脱敏内容 + 连续历史，`main`/`develop` 受保护） |
+| 待补 | `.github/`（workflow 需 `workflow` scope；Issue/PR 模板可直接加） |

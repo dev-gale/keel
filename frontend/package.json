@@ -1,7 +1,7 @@
 {
   "name": "keel-admin-web",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "scripts": {
     "dev": "UMI_ENV=dev MOCK=none max dev --port 8000",
     "start": "UMI_ENV=dev MOCK=none max dev --port 8000",

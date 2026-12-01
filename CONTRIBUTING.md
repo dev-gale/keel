@@ -34,6 +34,7 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 
 - `develop` 为日常集成分支，功能一律开 `feature/<topic>` 分支并 PR 回 `develop`
 - 发版时从 `develop` 切 `release/<major>.<minor>`，只收修复，验收后合并进 `main` 并打 `vX.Y.Z` tag
+- 发布前把 `frontend/package.json` 的 `version` 同步到新版本号，并在 [CHANGELOG.md](CHANGELOG.md) 补一条记录
 - 紧急修复从 `main` 切 `hotfix/<topic>`，修完同时合并回 `main` 与 `develop`
 
 完整流程、版本号规则与 GitHub 快照同步方法见 [docs/release-workflow.md](docs/release-workflow.md)。
