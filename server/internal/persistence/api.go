@@ -12,9 +12,8 @@ type API struct {
 func (API) TableName() string { return "sys_apis" }
 
 type MenuAPI struct {
-	TenantID int64 `gorm:"primaryKey"`
-	MenuID   int64 `gorm:"primaryKey"`
-	APIID    int64 `gorm:"primaryKey"`
+	MenuID int64 `gorm:"primaryKey"`
+	APIID  int64 `gorm:"primaryKey"`
 }
 
 func (MenuAPI) TableName() string { return "sys_menu_apis" }

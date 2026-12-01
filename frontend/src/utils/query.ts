@@ -1,3 +1,10 @@
+/** ProTable 列表页请求参数（分页 + 关键词）。 */
+export type TableRequestParams = Record<string, unknown> & {
+  current?: number;
+  pageSize?: number;
+  keyword?: string;
+};
+
 export type QueryValue = string | number | boolean | null | undefined;
 
 export type QueryTransform = (value: unknown) => QueryValue;

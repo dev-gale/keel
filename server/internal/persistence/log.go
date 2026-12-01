@@ -2,8 +2,8 @@ package persistence
 
 type SysLog struct {
 	Base
-	Type       string
-	TenantID   int64
+	Type string
+
 	UserID     int64
 	Username   string
 	Module     string

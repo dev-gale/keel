@@ -71,7 +71,7 @@ func TestLayerMetricsRegistration(t *testing.T) {
 	stats := func() sql.DBStats {
 		return sql.DBStats{WaitCount: 2, WaitDuration: time.Second, InUse: 1, Idle: 1, OpenConnections: 2}
 	}
-	metrics.RegisterDBStats(stats, stats)
+	metrics.RegisterDBStats(stats)
 	recorder := httptest.NewRecorder()
 	metrics.Handler().ServeHTTP(recorder, httptest.NewRequest("GET", "/metrics", nil))
 	for _, metric := range []string{
@@ -80,8 +80,8 @@ func TestLayerMetricsRegistration(t *testing.T) {
 		`redis_batch_duration_seconds_count{operation="sv.check"} 0`, `redis_commands_total{operation="session.issue"} 0`,
 		"audit_queue_dropped_total 0", `audit_queue_writes_total{kind="single",result="error"} 0`,
 		`audit_queue_writes_total{kind="batch",result="success"} 0`, "audit_queue_depth 3",
-		`db_pool_wait_count{pool="tenant"} 2`, `db_pool_wait_duration_seconds{pool="control"} 1`,
-		`db_pool_in_use{pool="tenant"} 1`, `db_pool_idle{pool="control"} 1`, `db_pool_open{pool="tenant"} 2`,
+		`db_pool_wait_count{pool="app"} 2`, `db_pool_wait_duration_seconds{pool="app"} 1`,
+		`db_pool_in_use{pool="app"} 1`, `db_pool_idle{pool="app"} 1`, `db_pool_open{pool="app"} 2`,
 	} {
 		if !strings.Contains(recorder.Body.String(), metric+"\n") {
 			t.Errorf("missing %s", metric)

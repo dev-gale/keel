@@ -125,7 +125,7 @@ func (s *Scheduler) executeScheduled(task Task) {
 	}
 	defer s.locker.Release(context.WithoutCancel(ctx), lockKey, token)
 	run := Run{
-		TenantID: task.TenantID, JobID: task.ID, JobName: task.Name, TriggerType: "scheduled",
+		JobID: task.ID, JobName: task.Name, TriggerType: "scheduled",
 		ScheduledAt: &now, StartedAt: now, Status: "running",
 	}
 	if err := s.repo.CreateRun(ctx, &run); err != nil {
@@ -149,7 +149,7 @@ func (s *Scheduler) Trigger(ctx context.Context, task Task, triggerType string) 
 	now := time.Now()
 	if !locked {
 		run := Run{
-			TenantID: task.TenantID, JobID: task.ID, JobName: task.Name, TriggerType: triggerType,
+			JobID: task.ID, JobName: task.Name, TriggerType: triggerType,
 			StartedAt: now, Status: "skipped", ErrorMessage: "job is already running",
 		}
 		if err := s.repo.CreateRun(ctx, &run); err != nil {
@@ -158,7 +158,7 @@ func (s *Scheduler) Trigger(ctx context.Context, task Task, triggerType string) 
 		return &run, nil
 	}
 	run := Run{
-		TenantID: task.TenantID, JobID: task.ID, JobName: task.Name, TriggerType: triggerType,
+		JobID: task.ID, JobName: task.Name, TriggerType: triggerType,
 		StartedAt: now, Status: "running",
 	}
 	if err := s.repo.CreateRun(ctx, &run); err != nil {
@@ -266,7 +266,7 @@ func (s *Scheduler) runHTTP(ctx context.Context, targetKey string) error {
 
 func (s *Scheduler) recordSkipped(ctx context.Context, task Task, scheduled time.Time, reason string) {
 	run := Run{
-		TenantID: task.TenantID, JobID: task.ID, JobName: task.Name, TriggerType: "scheduled",
+		JobID: task.ID, JobName: task.Name, TriggerType: "scheduled",
 		ScheduledAt: &scheduled, StartedAt: scheduled, Status: "skipped", ErrorMessage: reason,
 	}
 	if err := s.repo.CreateRun(ctx, &run); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate key") {
@@ -287,7 +287,7 @@ func validCron(expr string) bool {
 }
 
 func parseCron(expr string) (cron.Schedule, error) {
-	// robfig/cron expects a space after a time zone prefix.
+	// robfig/cron expects a space after a time zone prefix
 	if (strings.HasPrefix(expr, "TZ=") || strings.HasPrefix(expr, "CRON_TZ=")) && !strings.Contains(expr, " ") {
 		return nil, errors.New("cron expression is missing after its time zone")
 	}

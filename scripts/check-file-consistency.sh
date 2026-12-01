@@ -3,7 +3,7 @@ set -euo pipefail
 
 : "${DATABASE_DSN:?Set DATABASE_DSN to a postgres:// connection string}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-STORAGE_ROOT="${LOCAL_STORAGE_ROOT:-$ROOT/server/data/uploads}"
+STORAGE_ROOT="${LOCAL_STORAGE_ROOT:-$ROOT/server/data/keel-single/uploads}"
 PSQL="${PSQL:-psql}"
 
 if [[ ! -d "$STORAGE_ROOT" ]]; then
@@ -15,7 +15,7 @@ STORAGE_ROOT="$(cd "$STORAGE_ROOT" && pwd -P)"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-"$PSQL" "$DATABASE_DSN" -Atqc "select object_key from sys_files where provider = 'local'" | sed '/^$/d' | sort >"$TMP_DIR/db.keys"
+"$PSQL" -X "$DATABASE_DSN" -Atqc "select object_key from sys_files where provider = 'local'" | sed '/^$/d' | sort >"$TMP_DIR/db.keys"
 
 find "$STORAGE_ROOT" -type f ! -name '.upload-*' -print | while IFS= read -r path; do
   printf '%s\n' "${path#"$STORAGE_ROOT"/}"

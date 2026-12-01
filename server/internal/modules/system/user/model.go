@@ -4,8 +4,8 @@ import "time"
 
 // User is the user aggregate root.
 type User struct {
-	ID                int64
-	TenantID          int64
+	ID int64
+
 	OrgID             *int64
 	Username          string
 	PasswordHash      string
@@ -23,9 +23,8 @@ type User struct {
 
 // UserFilter narrows the user listing query.
 type UserFilter struct {
-	TenantID int64
-	Keyword  string
-	Status   string
+	Keyword string
+	Status  string
 	// OrgID stays a raw string so an unparsable value keeps failing in the
 	// database exactly as the legacy query did.
 	OrgID    string

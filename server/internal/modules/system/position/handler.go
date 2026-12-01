@@ -23,7 +23,7 @@ func NewHandler(svc *Service, dataScope *datascope.Resolver) *Handler {
 
 func (h *Handler) actor(c *gin.Context) Actor {
 	principal := ginutil.Actor(c)
-	return Actor{TenantID: ginutil.TenantID(c, 1), UserID: principal.UserID}
+	return Actor{UserID: principal.UserID}
 }
 
 func (h *Handler) List(c *gin.Context) {

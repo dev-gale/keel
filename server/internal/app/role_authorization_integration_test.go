@@ -27,9 +27,8 @@ import (
 )
 
 func TestRoleAuthorizationOutboxAndStatus(t *testing.T) {
-	f := setupX1(t, true)
-	tenantID := f.tenant.ID
-	audit := model.AuditBase{TenantID: tenantID}
+	f := setupX1(t)
+	audit := model.AuditBase{}
 	base := model.SoftAuditBase{AuditBase: audit}
 	org := model.Org{SoftAuditBase: base, Code: "x5", Name: "X5", Status: "enabled"}
 	root := model.Menu{SoftAuditBase: base, Code: "x5_root", Name: "Root", Type: "directory", Status: "enabled"}
@@ -40,7 +39,7 @@ func TestRoleAuthorizationOutboxAndStatus(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() {
-		f.db.Where("tenant_id = ?", tenantID).Delete(&model.RoleOrg{})
+		f.db.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&model.RoleOrg{})
 		f.db.Unscoped().Delete(&org)
 	})
 	children := []model.Menu{
@@ -51,10 +50,10 @@ func TestRoleAuthorizationOutboxAndStatus(t *testing.T) {
 	if err := f.db.Create(&children).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.Create(&model.MenuAPI{TenantID: tenantID, MenuID: children[0].ID, APIID: api.ID}).Error; err != nil {
+	if err := f.db.Create(&model.MenuAPI{MenuID: children[0].ID, APIID: api.ID}).Error; err != nil {
 		t.Fatal(err)
 	}
-	principal := contextx.Principal{UserID: f.user.ID, TenantID: tenantID}
+	principal := contextx.Principal{UserID: f.user.ID}
 	actor := principal
 	actor.IsSuper = true
 	admin := f.router.Group("", x5Principal(actor))
@@ -68,7 +67,7 @@ func TestRoleAuthorizationOutboxAndStatus(t *testing.T) {
 
 	f.request(t, "POST", "/roles", "", fmt.Sprintf(`{"code":"x5_role","name":"X5","data_scope":"custom_org","menu_ids":[%d],"org_ids":[%d]}`, children[0].ID, org.ID), nil, 201, 0)
 	var entry model.Role
-	if err := f.db.Where("tenant_id = ? AND code = ?", tenantID, "x5_role").First(&entry).Error; err != nil {
+	if err := f.db.Where("code = ?", "x5_role").First(&entry).Error; err != nil {
 		t.Fatal(err)
 	}
 	path := fmt.Sprintf("/roles/%d", entry.ID)
@@ -91,7 +90,7 @@ func TestRoleAuthorizationOutboxAndStatus(t *testing.T) {
 	f.request(t, "PUT", path+"/menus", "", `{"menu_ids":[9223372036854775807]}`, nil, 400, apperror.CodeInvalidArgument)
 	f.request(t, "PUT", path+"/menus", "", fmt.Sprintf(`{"menu_ids":[%d]}`, children[0].ID), nil, 200, 0)
 	assertGrants("enabled")
-	if err := f.db.Create(&model.UserRole{TenantID: tenantID, RoleID: entry.ID, UserID: f.user.ID}).Error; err != nil {
+	if err := f.db.Create(&model.UserRole{RoleID: entry.ID, UserID: f.user.ID}).Error; err != nil {
 		t.Fatal(err)
 	}
 	// Drain the create and assignment events before injecting the outage.
@@ -106,7 +105,7 @@ func TestRoleAuthorizationOutboxAndStatus(t *testing.T) {
 	if err := f.db.Create(&peerAPI).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.Create(&model.MenuAPI{TenantID: tenantID, MenuID: children[0].ID, APIID: peerAPI.ID}).Error; err != nil {
+	if err := f.db.Create(&model.MenuAPI{MenuID: children[0].ID, APIID: peerAPI.ID}).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := f.authz.Reload(t.Context(), false); err != nil {
@@ -132,13 +131,13 @@ func TestRoleAuthorizationOutboxAndStatus(t *testing.T) {
 	worker := outbox.NewWorker(outbox.NewRepository(f.db), map[string]outbox.Handler{
 		outbox.AuthzReload: f.authz.HandleReload, outbox.SessionPurgeRedis: f.auth.HandleSessionPurge,
 	}, outbox.WorkerOptions{})
-	workerCtx := contextx.WithPrincipal(t.Context(), actor) // Claim only this tenant's events via RLS.
+	workerCtx := contextx.WithPrincipal(t.Context(), actor) // Use the fixture context.
 	if err := worker.RunOnce(workerCtx); err != nil {
 		t.Fatal(err)
 	}
 	var event outbox.Event
 	eventQuery := func() *gorm.DB {
-		return f.db.Table("outbox_events").Where("tenant_id = ? AND kind = ?", tenantID, outbox.AuthzReload).Order("id DESC")
+		return f.db.Table("outbox_events").Where("kind = ?", outbox.AuthzReload).Order("id DESC")
 	}
 	if err := eventQuery().Take(&event).Error; err != nil {
 		t.Fatal(err)

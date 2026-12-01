@@ -38,21 +38,21 @@ func TestOptionsQuerySQL(t *testing.T) {
 	if err := q.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := List(db.Model(&model.Role{}), 42, q, []string{"code", "name"}, "id ASC"); err != nil {
+	if _, err := List(db.Model(&model.Role{}), q, []string{"code", "name"}, "id ASC"); err != nil {
 		t.Fatal(err)
 	}
 	for _, fragment := range []string{
 		`SELECT id, name AS label, status FROM "sys_roles"`,
-		`tenant_id = $1 AND (id = ANY($2::bigint[]) OR (status = $3 AND (code ILIKE $4 OR name ILIKE $5)))`,
+		`(id = ANY($1::bigint[]) OR (status = $2 AND (code ILIKE $3 OR name ILIKE $4)))`,
 		`"sys_roles"."deleted_at" IS NULL`,
-		`ORDER BY CASE WHEN id = ANY($6::bigint[]) THEN 0 ELSE 1 END, id ASC LIMIT $7`,
+		`ORDER BY CASE WHEN id = ANY($5::bigint[]) THEN 0 ELSE 1 END, id ASC LIMIT $6`,
 	} {
 		if !strings.Contains(statement, fragment) {
 			t.Fatalf("SQL missing %q in %s", fragment, statement)
 		}
 	}
 	ids := pq.Int64Array{37, 120}
-	want := []any{int64(42), ids, "enabled", `%a\_\%%`, `%a\_\%%`, ids, Limit}
+	want := []any{ids, "enabled", `%a\_\%%`, `%a\_\%%`, ids, Limit}
 	if !reflect.DeepEqual(vars, want) {
 		t.Fatalf("SQL args = %#v, want %#v", vars, want)
 	}

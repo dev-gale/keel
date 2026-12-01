@@ -31,33 +31,33 @@ func benchmarkEnforcer(b testing.TB, users, roles, policies int) *casbin.Enforce
 }
 
 func TestPolicySnapshotConcurrentReplacement(t *testing.T) {
-	old := newPolicySnapshot(benchmarkEnforcer(t, 1, 1, 1))
+	old := newPolicySnapshot(benchmarkEnforcer(t, 20, 1, 1))
 	current := newPolicySnapshot(benchmarkEnforcer(t, 1, 1, 0))
 	var service Service
 	service.snapshot.Store(old)
 	var readers sync.WaitGroup
 	for i := range 20 {
 		readers.Go(func() {
-			key := decisionKey{tenantID: int64(i), method: "GET", route: "/api/v1/resource0/42"}
+			key := decisionKey{userID: int64(i), method: "GET", route: "/api/v1/resource0/42"}
 			if allowed, err := old.decide(key, nil); !allowed || err != nil {
 				t.Errorf("old snapshot = %v, %v", allowed, err)
 			}
 		})
 	}
 	service.snapshot.Store(current)
-	key := decisionKey{tenantID: 1, method: "GET", route: "/api/v1/resource0/42"}
+	key := decisionKey{method: "GET", route: "/api/v1/resource0/42"}
 	if allowed, err := service.snapshot.Load().decide(key, nil); allowed || err != nil {
 		t.Errorf("new snapshot = %v, %v", allowed, err)
 	}
 	readers.Wait()
 	if len(old.cache) != 20 || len(current.cache) != 1 {
-		t.Fatal("snapshots did not retain separate tenant-scoped entries")
+		t.Fatal("snapshots did not retain separate cache entries")
 	}
 }
 
 func BenchmarkPolicySnapshotHot(b *testing.B) {
 	snapshot := newPolicySnapshot(benchmarkEnforcer(b, 10_000, 100, 50))
-	key := decisionKey{tenantID: 1, userID: 9999, method: "GET", route: "/api/v1/resource49/42"}
+	key := decisionKey{userID: 9999, method: "GET", route: "/api/v1/resource49/42"}
 	if allowed, err := snapshot.decide(key, nil); !allowed || err != nil {
 		b.Fatalf("prime policy decision: %v %v", allowed, err)
 	}

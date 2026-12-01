@@ -1,0 +1,55 @@
+# Keel OpenAPI fragment. Entry point: ../openapi.yaml
+paths:
+  /auth/oidc/providers:
+    get:
+      tags: [Auth]
+      security: []
+      summary: List enabled OIDC providers
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+  /auth/oidc/{provider}/login:
+    get:
+      tags: [Auth]
+      security: []
+      summary: Start OIDC Authorization Code + PKCE flow
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      responses:
+        "302":
+          description: Redirect to the external identity provider
+  /auth/oidc/{provider}/callback:
+    get:
+      tags: [Auth]
+      security: []
+      summary: OIDC callback
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      responses:
+        "302":
+          description: Redirect to the frontend after issuing a refresh cookie or MFA challenge
+  /auth/oidc/{provider}/link:
+    post:
+      tags: [Auth]
+      summary: Start linking the current account to an external identity
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+    delete:
+      tags: [Auth]
+      summary: Unlink an external identity from the current account
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+        "404":
+          description: External identity not found
+          content:
+            application/json:
+              schema: { $ref: "./common.yaml#/components/schemas/Error" }
+        "409":
+          description: The external identity is the account's only sign-in method
+          content:
+            application/json:
+              schema: { $ref: "./common.yaml#/components/schemas/Error" }
+              example: { code: 40901, message: last_login_method }

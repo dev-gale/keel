@@ -16,6 +16,7 @@ GET /health/ready
 - `/health/ready` 返回 200 且 `postgres`、`redis` 均为 `true`，表示两个依赖通过检查。
 - `/health/ready` 返回 503 且 `postgres: false` 时，检查数据库连通性。此时 Redis 字段可能省略。
 - `postgres: true`、`redis: false` 表示数据库通过且 Redis 检查失败，检查 Redis 连通性和认证配置。
+- 初次部署若 API 尚未监听，先检查独立迁移是否在新空库成功完成，再核对 API 的运行连接；不要把 DDL 凭据给 API，也不要对旧库运行迁移。
 
 ## 2. 巡检统一日志
 

@@ -15,8 +15,7 @@ import { actionColumnWidth } from '@/utils/actionColumnWidth';
 import { STATUS_ENUM } from '@/constants/status';
 import { errorMessage } from '@/utils/error';
 import { buildPageQuery } from '@/utils/query';
-import { apiRequest, type PageData } from '@/services/request';
-import type { Position } from '@/services/types';
+import { deletePosition, listPositions, savePosition, type Position } from '@/services/system/position';
 
 const STATUS_OPTIONS = [
   { value: 'enabled', label: '启用' },
@@ -40,7 +39,7 @@ export default function PositionPage() {
 
   const removePosition = async (record: Position) => {
     try {
-      await apiRequest<void>(`/positions/${record.id}`, { method: 'DELETE' });
+      await deletePosition(record.id);
       message.success('职位已删除');
       actionRef.current?.reload();
     } catch (error) {
@@ -50,10 +49,7 @@ export default function PositionPage() {
 
   // 无专用 status 端点，沿用原接口 PUT /positions/:id 全量更新启停
   const toggleStatus = async (record: Position, next: Position['status']) => {
-    await apiRequest<void>(`/positions/${record.id}`, {
-      method: 'PUT',
-      body: { code: record.code, name: record.name, sort: record.sort, status: next },
-    });
+    await savePosition({ code: record.code, name: record.name, sort: record.sort, status: next }, record.id);
     actionRef.current?.reload();
   };
 
@@ -133,7 +129,7 @@ export default function PositionPage() {
               keyword: (value) => (typeof value === 'string' ? value.trim() : ''),
             },
           );
-          const data = await apiRequest<PageData<Position>>(`/positions?${query.toString()}`);
+          const data = await listPositions(query);
           return { data: data.items, success: true, total: data.total };
         },
         toolBarRender: () => [
@@ -169,10 +165,7 @@ export default function PositionPage() {
         }
         onFinish={async (values) => {
           try {
-            await apiRequest<void>(editing ? `/positions/${editing.id}` : '/positions', {
-              method: editing ? 'PUT' : 'POST',
-              body: values,
-            });
+            await savePosition(values, editing?.id);
             message.success(editing ? '职位已更新' : '职位已创建');
             actionRef.current?.reload();
             return true;

@@ -31,7 +31,7 @@ func TestResolverScopes(t *testing.T) {
 	}
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	makeOrg := func(name string, parent *int64) model.Org {
-		org := model.Org{TenantID: 1, ParentID: parent, Name: name, Code: "scope_" + suffix + "_" + name, Status: "enabled"}
+		org := model.Org{ParentID: parent, Name: name, Code: "scope_" + suffix + "_" + name, Status: "enabled"}
 		if err := db.Create(&org).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -40,7 +40,7 @@ func TestResolverScopes(t *testing.T) {
 	orgA := makeOrg("a", nil)
 	orgAChild := makeOrg("a-child", &orgA.ID)
 	orgB := makeOrg("b", nil)
-	user := model.User{TenantID: 1, OrgID: &orgA.ID, Username: "scope_user_" + suffix, PasswordHash: "x", Status: "enabled"}
+	user := model.User{OrgID: &orgA.ID, Username: "scope_user_" + suffix, PasswordHash: "x", Status: "enabled"}
 	if err := db.Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestResolverScopes(t *testing.T) {
 		_ = db.Unscoped().Delete(&model.Org{}, []int64{orgA.ID, orgAChild.ID, orgB.ID}).Error
 	})
 	makeRole := func(name, scope string) model.Role {
-		role := model.Role{TenantID: 1, Code: "scope_role_" + suffix + "_" + name, Name: name, DataScope: scope, Status: "enabled"}
+		role := model.Role{Code: "scope_role_" + suffix + "_" + name, Name: name, DataScope: scope, Status: "enabled"}
 		if err := db.Create(&role).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -60,13 +60,13 @@ func TestResolverScopes(t *testing.T) {
 	assign := func(roles ...model.Role) {
 		_ = db.Where("user_id = ?", user.ID).Delete(&model.UserRole{}).Error
 		for _, role := range roles {
-			if err := db.Create(&model.UserRole{TenantID: 1, UserID: user.ID, RoleID: role.ID}).Error; err != nil {
+			if err := db.Create(&model.UserRole{UserID: user.ID, RoleID: role.ID}).Error; err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 	resolver := NewResolver(db)
-	principal := contextx.Principal{UserID: user.ID, TenantID: 1}
+	principal := contextx.Principal{UserID: user.ID}
 	resolve := func() Scope {
 		scope, err := resolver.Resolve(context.Background(), principal)
 		if err != nil {
@@ -92,7 +92,7 @@ func TestResolverScopes(t *testing.T) {
 	})
 	t.Run("custom org", func(t *testing.T) {
 		role := makeRole("custom", "custom_org")
-		if err := db.Create(&model.RoleOrg{TenantID: 1, RoleID: role.ID, OrgID: orgB.ID}).Error; err != nil {
+		if err := db.Create(&model.RoleOrg{RoleID: role.ID, OrgID: orgB.ID}).Error; err != nil {
 			t.Fatal(err)
 		}
 		assign(role)
@@ -123,7 +123,7 @@ func TestResolverScopes(t *testing.T) {
 		}
 	})
 	t.Run("super bypass", func(t *testing.T) {
-		scope, err := resolver.Resolve(context.Background(), contextx.Principal{UserID: user.ID, TenantID: 1, IsSuper: true})
+		scope, err := resolver.Resolve(context.Background(), contextx.Principal{UserID: user.ID, IsSuper: true})
 		if err != nil {
 			t.Fatal(err)
 		}

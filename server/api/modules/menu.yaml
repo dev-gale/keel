@@ -1,0 +1,15 @@
+# Keel OpenAPI fragment. Entry point: ../openapi.yaml
+paths:
+  /menus:
+    get:
+      tags: [RBAC]
+      summary: 菜单树或扁平列表（flat=true）
+      parameters:
+        - { name: flat, in: query, schema: { type: boolean, default: false } }
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+    post:
+      tags: [RBAC]
+      summary: 创建目录、菜单或按钮
+      responses:
+        "201": { $ref: "./common.yaml#/components/responses/OK" }

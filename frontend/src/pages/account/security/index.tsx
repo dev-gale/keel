@@ -7,9 +7,12 @@ import { history, useModel } from '@umijs/max';
 import { PromptModal } from '@/components/PromptModal';
 import RecoveryCodesModal from '@/components/RecoveryCodesModal';
 import { actionColumnWidth } from '@/utils/actionColumnWidth';
-import { apiRequest, clearClientSession } from '@/services/request';
+import { clearClientSession } from '@/services/request';
 import type { InitialState } from '@/services/access';
-import type { AuthSession, MFASetup, SecurityInfo } from '@/services/types';
+import {
+  confirmAccountMFA, disableAccountMFA, getSecurityInfo, listSessions, revokeSession,
+  setupAccountMFA, unlinkOIDC, type AuthSession, type MFASetup, type SecurityInfo,
+} from '@/services/auth';
 
 export default function SecurityPage() {
   const { message } = App.useApp();
@@ -36,7 +39,7 @@ export default function SecurityPage() {
   const loadSecurity = async () => {
     setSecurityLoading(true);
     try {
-      setSecurity(await apiRequest<SecurityInfo>('/auth/security'));
+      setSecurity(await getSecurityInfo());
     } catch (error) {
       message.error(error instanceof Error ? error.message : '加载安全信息失败');
     } finally {
@@ -47,7 +50,7 @@ export default function SecurityPage() {
   const loadSessions = async () => {
     setSessionsLoading(true);
     try {
-      setSessions(await apiRequest<AuthSession[]>('/auth/sessions'));
+      setSessions(await listSessions());
     } catch (error) {
       message.error(error instanceof Error ? error.message : '加载会话失败');
     } finally {
@@ -86,7 +89,7 @@ export default function SecurityPage() {
             onConfirm={async () => {
               setRevokingId(record.id);
               try {
-                await apiRequest(`/auth/sessions/${record.id}`, { method: 'DELETE' });
+                await revokeSession(record.id);
                 message.success('已撤销');
                 void loadSessions();
               } catch (error) {
@@ -121,7 +124,7 @@ export default function SecurityPage() {
             onClick={async () => {
               setBinding(true);
               try {
-                setSetup(await apiRequest<MFASetup>('/auth/account/mfa/setup', { method: 'POST' }));
+                setSetup(await setupAccountMFA());
               } catch (error) {
                 message.error(error instanceof Error ? error.message : '初始化失败');
               } finally {
@@ -163,7 +166,7 @@ export default function SecurityPage() {
                 onConfirm={async () => {
                   setUnbindingProvider(identity.provider);
                   try {
-                    await apiRequest(`/auth/oidc/${identity.provider}/link`, { method: 'DELETE' });
+                    await unlinkOIDC(identity.provider);
                     message.success('已解绑');
                     void loadSecurity();
                   } catch (error) {
@@ -213,7 +216,7 @@ export default function SecurityPage() {
         onCancel={() => setDisableOpen(false)}
         onSubmit={async (password) => {
           try {
-            await apiRequest('/auth/account/mfa', { method: 'DELETE', body: { password } });
+            await disableAccountMFA(password);
             message.success('已停用');
             void loadSecurity();
             return true;
@@ -231,10 +234,7 @@ export default function SecurityPage() {
         onCancel={() => setCodeOpen(false)}
         onSubmit={async (code) => {
           try {
-            const result = await apiRequest<{ recovery_codes?: string[]; re_login_required?: boolean }>(
-              '/auth/account/mfa/confirm',
-              { method: 'POST', body: { code } },
-            );
+            const result = await confirmAccountMFA(code);
             setSetup(null);
             if (result?.re_login_required) {
               message.success('MFA 已启用，会话已更新，请重新登录');

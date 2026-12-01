@@ -19,7 +19,6 @@ const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:8000';
 const API = process.env.E2E_API_URL || 'http://127.0.0.1:8080';
 const USERNAME = process.env.E2E_USERNAME || 'admin';
 const PASSWORD = process.env.E2E_PASSWORD || '';
-const TENANT = process.env.E2E_TENANT || 'default';
 
 const results = [];
 function check(name, ok, detail) {
@@ -84,7 +83,7 @@ async function main() {
   try {
     const adminLogin = await call('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ tenant_code: TENANT, username: USERNAME, password: PASSWORD }),
+      body: JSON.stringify({ username: USERNAME, password: PASSWORD }),
     });
     if (adminLogin.status === 200 && adminLogin.data?.access_token) {
       check('admin 登录', false, '后端未开启 MFA_REQUIRE_SUPER，无法产生 enroll 挑战');

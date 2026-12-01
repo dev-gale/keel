@@ -14,7 +14,7 @@ type Base struct {
 
 type AuditBase struct {
 	Base
-	TenantID  int64 `json:"-"`
+
 	CreatedBy int64 `json:"created_by"`
 	UpdatedBy int64 `json:"updated_by"`
 }

@@ -1,6 +1,6 @@
 ---
 title: 目录与模块边界
-description: server/internal 的四层结构、各层职责、依赖方向、13 个业务模块与 10 个平台包，以及新增代码该放哪。
+description: server/internal 的四层结构、各层职责、依赖方向、业务模块与平台包，以及新增代码该放哪。
 ---
 
 `server/internal` 有四个真正承担架构角色的层：`modules`、`persistence`、`platform`、`app`。另有 `shared`（无状态工具）与 `config`（配置加载）两个横切包，它们不构成层。
@@ -18,7 +18,7 @@ description: server/internal 的四层结构、各层职责、依赖方向、13 
 
 一句话总结各层的"不知道"：模块不知道别的模块；平台包不知道业务规则；`persistence` 不知道查询逻辑；`app` 什么都知道，所以只有它能做连接。
 
-## 13 个业务模块
+## 业务模块
 
 每个模块是一个 Go package，内部固定为 handler / service / repository 三段，模块间**不互相 import**。
 
@@ -30,7 +30,6 @@ description: server/internal 的四层结构、各层职责、依赖方向、13 
 | `system` | `api` | `sys_apis` 注册表，同时是 `llms.txt` 与 Casbin 的数据源 |
 | `system` | `org` | 组织架构与树形结构 |
 | `system` | `position` | 职位 |
-| `system` | `tenant` | 租户生命周期、套餐、跨租户策略重载 |
 | `system` | `options` | 下拉选项聚合查询，辅助包（2 个文件，无独立路由） |
 | `basic` | `audit` | `sys_logs` 写入队列、查询、保留期清理 |
 | `basic` | `dictionary` | 字典类型与字典项，带 Redis 版本化缓存 |
@@ -46,8 +45,8 @@ description: server/internal 的四层结构、各层职责、依赖方向、13 
 | --- | --- | --- |
 | `auth` | 登录、会话、Token 签发校验、MFA、OIDC、验证码 | 多个模块都要"当前是谁"，且它依赖 Redis 与会话表 |
 | `authz` | Casbin 策略构建、决策缓存、热更新 | 授权是全局判定，不属于任何业务模块 |
-| `database` | 连接池、租户连接、迁移执行、错误归一化 | 所有模块共用一套连接与租户绑定 |
-| `datascope` | 数据范围解析（all / org / org_children / self） | 查询前统一收窄条件，与业务无关 |
+| `database` | PostgreSQL 连接池、迁移执行、错误归一化 | API 共用运行连接池；迁移只由独立命令调用 |
+| `datascope` | 数据范围解析（`all` / `self` / `org` / `org_children` / `custom_org`） | 查询或写入前统一解析记录范围 |
 | `middleware` | RequestID、Recovery、CORS、请求日志 | 纯 HTTP 层能力 |
 | `observability` | Prometheus 指标、OTel 追踪、HTTP 插桩 | 横切所有请求 |
 | `outbox` | 事务后事件投递与重试 | 保证"改数据"与"改策略"的一致性 |
@@ -64,7 +63,6 @@ description: server/internal 的四层结构、各层职责、依赖方向、13 
 - Casbin 策略构建要同时读 `sys_users`、`sys_roles`、`sys_menus`、`sys_apis`、`sys_role_menus`——跨 5 张表，不属于任一模块
 - 审计要写 `sys_logs`，而 `sys_logs` 记录的是**其他模块**的操作
 - `datascope` 要读角色与组织，才能把数据范围翻译成 SQL 条件
-- 租户层要读 `sys_tenants` 判断可用性，而 `tenant` 模块本身也读它
 
 如果模型分散在模块内部，上述代码只能通过 import 别的模块来拿类型，直接破坏"模块间不互相 import"这条底线。放在 `persistence` 后，所有层都可以 import 它，冲突消失。
 
@@ -101,13 +99,10 @@ description: server/internal 的四层结构、各层职责、依赖方向、13 
 ```go
 // 模块侧声明需求，不 import platform/auth
 type SessionRevoker interface {
-	RevokeUserSessions(ctx context.Context, tenantID, userID int64) error
+	RevokeUserSessions(ctx context.Context, userID int64, reason string) error
 }
 
-// app 层适配
-user.NewService(userRepo, userRepo, sessionRevokerAdapter{authService},
-	policyReloaderAdapter{authzService}, passwordAdapter{cfg.Auth.PasswordMinLength},
-	mfaResetterAdapter{authService}, logger)
+// 组合层提供满足该接口的适配器，由 user/module.go 注入服务。
 ```
 
 这样 `user` 模块单测时不需要启动认证服务，也不需要 Redis。
@@ -123,25 +118,24 @@ user.NewService(userRepo, userRepo, sessionRevokerAdapter{authService},
 | 新增通用中间件（签名校验、限流） | `platform/middleware/` |
 | 新增一类横切能力（对象存储抽象、消息队列） | `platform/<newpkg>/` |
 | 新增错误码或响应信封字段 | `shared/apperror/`、`shared/response/` |
-| 新增定时任务 | 实现在 `modules/basic/job/`，注册在 `app/app.go` 的 `registerJobs` |
+| 新增定时任务或 outbox 处理器 | 实现和声明归所属模块，所属域组合；不要把业务处理集中到 `app/app.go` |
 | 新增 Agent 技能 | `skills/<name>/SKILL.md`，不改 Go 代码 |
 
 新增模块的完整清单：
 
-1. `modules/<group>/<name>/` 下建 `model.go`、`repository.go`、`gorm_repository.go`、`service.go`、`handler.go`、`dto.go`、`routes.go`
-2. 表结构通过 `server/migrations/` 新增一对 `.up.sql` / `.down.sql`，不写 AutoMigrate
-3. 路由在 `RegisterRoutes` 里挂到 `protected` 组，并在 `sys_apis` 注册——**没注册会让进程启动失败**（`verifyRouteRegistry`）
-4. 在 `app/app.go` 装配 repository → service → handler
-5. 前端菜单通过 `sys_menus` 与 `sys_role_menus` 授权，不改前端常量
+1. 在 `modules/<group>/<name>/` 放置所需的模型、仓储、服务、DTO、handler 和路由；由 `module.go` 组装仓储 → service → handler。
+2. 在 `server/migrations/` 新增一对 `.up.sql` / `.down.sql`，把表结构、菜单、API 与菜单-API 关联随模块交付。不要改 `000016_single_instance_baseline`，也不要写 AutoMigrate。
+3. 所属域的装配文件（如 `app/basic.go`）接入新子模块，将 `RegisterRoutes` 挂到 `protected` 组。受保护接口未在 `sys_apis` 登记会让进程启动失败（`verifyRouteRegistry`）。模块内普通改动不碰 `app/app.go`，跨模块接口变化由双方评审。
+4. 前端在所属域的路由片段声明页面；菜单来自 `sys_menus`，角色通过 `sys_role_menus` 显式授权，不改前端导航常量。
 
 第 3 条是强制约束而非约定：启动期的注册表校验保证 `sys_apis`、Casbin 策略与 `llms.txt` 三者始终一致。
 
 ## 前端的位置
 
-前端只有路由与页面组件，没有权限判断逻辑。菜单由 `/api/v1/auth/me` 下发，前端按 `path` 渲染；按钮级权限来自菜单下的 API 关联。新增一个页面意味着改数据库与授权，而不是改前端常量表。
+前端按 `/api/v1/auth/me` 下发的菜单渲染导航，通过 `canPath` 守卫匹配路由，并按权限码控制按钮显示；最终 API 权限由后端校验。路由和业务请求按域维护，`frontend/src/services/request.ts` 保持为公共传输、加密与会话刷新层。
 
 ## 相关页面
 
-- 每个文件的职责与 7 文件约定的由来：[模块化分层](/keel/guide/architecture/)
+- 模块内各文件的职责与装配约定：[模块化分层](/keel/guide/architecture/)
 - 照着写第一个模块：[新增一个业务模块](/keel/guide/add-module/)
 - 授权如何与模块边界配合：[权限：Casbin 三级授权](/keel/guide/rbac/)

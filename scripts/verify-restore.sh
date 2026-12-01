@@ -29,36 +29,38 @@ TEMP_DB="keel_verify_${STAMP}_$$"
 REPORT="$ROOT/backups/restore-verify-${STAMP}.json"
 mkdir -p "$ROOT/backups"
 
-TARGET_DSN="$(python3 - "$VERIFY_ADMIN_DSN" "$TEMP_DB" <<'PY'
+TARGET_DSN="$(VERIFY_ADMIN_DSN="$VERIFY_ADMIN_DSN" python3 - "$TEMP_DB" <<'PY'
+import os
 import sys
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
-dsn, database = sys.argv[1], sys.argv[2]
-parts = urlsplit(dsn)
-if parts.scheme not in ("postgres", "postgresql"):
-    raise SystemExit("VERIFY_ADMIN_DSN must be a postgres:// URL")
-print(urlunsplit((parts.scheme, parts.netloc, "/" + database, parts.query, parts.fragment)))
+parts = urlsplit(os.environ["VERIFY_ADMIN_DSN"])
+if parts.scheme not in ("postgres", "postgresql") or parts.path != "/postgres":
+    raise SystemExit("VERIFY_ADMIN_DSN must name the postgres maintenance database")
+if any(key in ("dbname", "database", "service") for key, _ in parse_qsl(parts.query)):
+    raise SystemExit("VERIFY_ADMIN_DSN must specify the database in the URL path only")
+print(urlunsplit((parts.scheme, parts.netloc, "/" + sys.argv[1], parts.query, parts.fragment)))
 PY
 )"
 
 cleanup() {
-  "$PSQL" "$VERIFY_ADMIN_DSN" -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$TEMP_DB\" WITH (FORCE)" >/dev/null 2>&1 || true
+  "$PSQL" -X "$VERIFY_ADMIN_DSN" -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$TEMP_DB\" WITH (FORCE)" >/dev/null
 }
+
+"$PSQL" -X "$VERIFY_ADMIN_DSN" -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"$TEMP_DB\" TEMPLATE template0" >/dev/null
 trap cleanup EXIT
+"$PG_RESTORE" --single-transaction --no-owner --no-privileges --dbname="$TARGET_DSN" "$FILE"
 
-"$PSQL" "$VERIFY_ADMIN_DSN" -v ON_ERROR_STOP=1 -c "CREATE DATABASE \"$TEMP_DB\"" >/dev/null
-"$PG_RESTORE" --exit-on-error --no-owner --no-privileges --dbname="$TARGET_DSN" "$FILE"
+TABLE_COUNT="$("$PSQL" -X "$TARGET_DSN" -Atqc "select count(*) from information_schema.tables where table_schema = 'public'")"
+MIGRATION_VERSION="$("$PSQL" -X "$TARGET_DSN" -Atqc "select version from keel_migrations.schema_migrations")"
+MIGRATION_DIRTY="$("$PSQL" -X "$TARGET_DSN" -Atqc "select dirty::text from keel_migrations.schema_migrations")"
+ADMIN_COUNT="$("$PSQL" -X "$TARGET_DSN" -Atqc "select count(*) from sys_users where deleted_at is null")"
+ROLE_COUNT="$("$PSQL" -X "$TARGET_DSN" -Atqc "select count(*) from sys_roles where deleted_at is null")"
+MENU_COUNT="$("$PSQL" -X "$TARGET_DSN" -Atqc "select count(*) from sys_menus where deleted_at is null")"
+API_COUNT="$("$PSQL" -X "$TARGET_DSN" -Atqc "select count(*) from sys_apis where deleted_at is null")"
+FILE_COUNT="$("$PSQL" -X "$TARGET_DSN" -Atqc "select count(*) from sys_files")"
 
-TABLE_COUNT="$("$PSQL" "$TARGET_DSN" -Atqc "select count(*) from information_schema.tables where table_schema = 'public'")"
-MIGRATION_VERSION="$("$PSQL" "$TARGET_DSN" -Atqc "select version from schema_migrations limit 1")"
-MIGRATION_DIRTY="$("$PSQL" "$TARGET_DSN" -Atqc "select dirty::text from schema_migrations limit 1")"
-ADMIN_COUNT="$("$PSQL" "$TARGET_DSN" -Atqc "select count(*) from sys_users where deleted_at is null")"
-ROLE_COUNT="$("$PSQL" "$TARGET_DSN" -Atqc "select count(*) from sys_roles where deleted_at is null")"
-MENU_COUNT="$("$PSQL" "$TARGET_DSN" -Atqc "select count(*) from sys_menus where deleted_at is null")"
-API_COUNT="$("$PSQL" "$TARGET_DSN" -Atqc "select count(*) from sys_apis where deleted_at is null")"
-FILE_COUNT="$("$PSQL" "$TARGET_DSN" -Atqc "select count(*) from sys_files")"
-
-if [[ "$TABLE_COUNT" -lt 20 || -z "$MIGRATION_VERSION" || ( "$MIGRATION_DIRTY" != "f" && "$MIGRATION_DIRTY" != "false" ) ]]; then
+if [[ ! "$MIGRATION_VERSION" =~ ^[0-9]+$ || "$MIGRATION_VERSION" -lt 16 || "$MIGRATION_DIRTY" != "false" ]]; then
   echo "Restore verification failed: schema or migration state invalid" >&2
   exit 1
 fi

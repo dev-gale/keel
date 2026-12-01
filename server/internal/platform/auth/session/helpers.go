@@ -5,9 +5,6 @@ import (
 	"strings"
 )
 
-// DefaultTenantID is the tenant that owns platform administration.
-const DefaultTenantID int64 = 1
-
 // Truncate limits value to max runes.
 func Truncate(value string, max int) string {
 	runes := []rune(value)

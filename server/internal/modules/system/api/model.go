@@ -4,8 +4,8 @@ import "time"
 
 // API is one catalogued HTTP endpoint that roles may be granted.
 type API struct {
-	ID        int64
-	TenantID  int64
+	ID int64
+
 	Method    string
 	Path      string
 	Name      string
@@ -19,8 +19,8 @@ type API struct {
 
 // Filter narrows the endpoint listing query.
 type Filter struct {
-	Status   string
-	TenantID int64
+	Status string
+
 	Keyword  string
 	Method   string
 	Page     int

@@ -21,9 +21,8 @@ const downloadTicketTTL = 60 * time.Second
 const downloadTicketPrefix = "dl:"
 
 type downloadTicketClaims struct {
-	TenantID int64 `json:"tenant_id"`
-	UserID   int64 `json:"user_id"`
-	FileID   int64 `json:"file_id"`
+	UserID int64 `json:"user_id"`
+	FileID int64 `json:"file_id"`
 }
 
 func (h *Handler) IssueDownloadTicket(c *gin.Context) {
@@ -33,7 +32,7 @@ func (h *Handler) IssueDownloadTicket(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	principal := ginutil.Actor(c)
-	if principal.UserID <= 0 || principal.TenantID <= 0 {
+	if principal.UserID <= 0 {
 		response.Fail(c, apperror.Unauthorized("authentication required"))
 		return
 	}
@@ -51,7 +50,7 @@ func (h *Handler) IssueDownloadTicket(c *gin.Context) {
 		response.Fail(c, fileNotFound())
 		return
 	}
-	record, err := h.svc.repo.Get(ctx, principal.TenantID, id)
+	record, err := h.svc.repo.Get(ctx, id)
 	if err != nil {
 		response.Fail(c, err)
 		return
@@ -61,7 +60,7 @@ func (h *Handler) IssueDownloadTicket(c *gin.Context) {
 		return
 	}
 
-	claims := downloadTicketClaims{TenantID: principal.TenantID, UserID: principal.UserID, FileID: id}
+	claims := downloadTicketClaims{UserID: principal.UserID, FileID: id}
 	data, err := json.Marshal(claims)
 	if err != nil {
 		response.Fail(c, apperror.Internal(err))
@@ -94,11 +93,11 @@ func (h *Handler) consumeDownloadTicket(ctx context.Context, ticket string) (dow
 }
 
 func (claims downloadTicketClaims) matches(ctx context.Context, fileID int64) bool {
-	if claims.FileID != fileID || claims.FileID <= 0 || claims.UserID <= 0 || claims.TenantID <= 0 {
+	if claims.FileID != fileID || claims.FileID <= 0 || claims.UserID <= 0 {
 		return false
 	}
 	principal, ok := contextx.PrincipalFrom(ctx)
-	return !ok || (principal.UserID == claims.UserID && principal.TenantID == claims.TenantID)
+	return !ok || principal.UserID == claims.UserID
 }
 
 func downloadTicketsUnavailable() error {

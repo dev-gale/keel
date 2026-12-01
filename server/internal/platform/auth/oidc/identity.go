@@ -8,7 +8,6 @@ import (
 	"gorm.io/gorm/clause"
 
 	model "keel/server/internal/persistence"
-	"keel/server/internal/platform/database"
 	"keel/server/internal/shared/apperror"
 )
 
@@ -22,21 +21,20 @@ func NewIdentities(db *gorm.DB) *Identities { return &Identities{db: db} }
 
 // Unlink removes one external identity of a user.
 func (i *Identities) Unlink(ctx context.Context, userID int64, provider string) error {
-	ctx = database.WithControl(ctx)
 	if provider == "" {
 		return apperror.Invalid("provider is required")
 	}
 	return i.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Serialize unlinks for this account, including requests for different providers.
 		var user model.User
-		err := tx.Select("id", "tenant_id", "password_hash").Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, userID).Error
+		err := tx.Select("id", "password_hash").Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, userID).Error
 		if isNotFound(err) {
 			return apperror.NotFound("external identity not found")
 		}
 		if err != nil {
 			return err
 		}
-		result := tx.Where("tenant_id = ? AND user_id = ? AND provider = ?", user.TenantID, user.ID, provider).Delete(&model.AuthIdentity{})
+		result := tx.Where("user_id = ? AND provider = ?", user.ID, provider).Delete(&model.AuthIdentity{})
 		if result.Error != nil {
 			return result.Error
 		}
@@ -45,7 +43,7 @@ func (i *Identities) Unlink(ctx context.Context, userID int64, provider string) 
 		}
 		if user.PasswordHash == "" {
 			var remaining int64
-			if err := tx.Model(&model.AuthIdentity{}).Where("tenant_id = ? AND user_id = ?", user.TenantID, user.ID).Count(&remaining).Error; err != nil {
+			if err := tx.Model(&model.AuthIdentity{}).Where("user_id = ?", user.ID).Count(&remaining).Error; err != nil {
 				return err
 			}
 			if remaining == 0 {
@@ -87,7 +85,7 @@ func (i *Identities) Link(ctx context.Context, provider, subject string, userID 
 		return err
 	}
 	var current model.AuthIdentity
-	err = i.db.WithContext(ctx).Where("tenant_id = ? AND user_id = ? AND provider = ?", user.TenantID, userID, provider).First(&current).Error
+	err = i.db.WithContext(ctx).Where("user_id = ? AND provider = ?", userID, provider).First(&current).Error
 	if err == nil {
 		return apperror.Conflict("user already has an identity for this provider")
 	}
@@ -95,7 +93,7 @@ func (i *Identities) Link(ctx context.Context, provider, subject string, userID 
 		return err
 	}
 	identity := model.AuthIdentity{
-		TenantID: user.TenantID, Provider: provider, Subject: subject, UserID: userID, Email: truncate(email, 255),
+		Provider: provider, Subject: subject, UserID: userID, Email: truncate(email, 255),
 	}
 	return i.db.WithContext(ctx).Create(&identity).Error
 }

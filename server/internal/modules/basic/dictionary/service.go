@@ -23,20 +23,19 @@ type Service struct {
 
 // Actor carries the acting principal for auditing columns.
 type Actor struct {
-	UserID   int64
-	TenantID int64
+	UserID int64
 }
 
 func NewService(types TypeRepository, items ItemRepository, cache Cache, work *uow.UnitOfWork, events *outbox.Repository) *Service {
 	return &Service{types: types, items: items, cache: cache, work: work, events: events}
 }
 
-func (s *Service) write(ctx context.Context, tenantID int64, change func(context.Context) error) error {
+func (s *Service) write(ctx context.Context, change func(context.Context) error) error {
 	return s.work.Do(ctx, func(ctx context.Context) error {
 		if err := change(ctx); err != nil {
 			return err
 		}
-		event := outbox.Event{TenantID: tenantID, Kind: outbox.DictInvalidate, Payload: []byte("{}")}
+		event := outbox.Event{Kind: outbox.DictInvalidate, Payload: []byte("{}")}
 		if err := s.events.Enqueue(ctx, event); err != nil {
 			return err
 		}
@@ -53,11 +52,11 @@ func (s *Service) write(ctx context.Context, tenantID int64, change func(context
 func (s *Service) HandleInvalidate(ctx context.Context, event outbox.Event) error {
 	ctx, cancel := context.WithTimeout(ctx, invalidationTimeout)
 	defer cancel()
-	return s.cache.Invalidate(ctx, event.TenantID)
+	return s.cache.Invalidate(ctx)
 }
 
 func (s *Service) ListTypes(ctx context.Context, actor Actor, filter TypeFilter) (TypePage, error) {
-	filter.TenantID = actor.TenantID
+
 	return s.types.List(ctx, filter)
 }
 
@@ -66,10 +65,10 @@ func (s *Service) CreateType(ctx context.Context, actor Actor, input TypeInput) 
 		return 0, err
 	}
 	entry := Type{
-		TenantID: actor.TenantID, Code: input.Code, Name: input.Name, Status: input.Status,
+		Code: input.Code, Name: input.Name, Status: input.Status,
 		CreatedBy: actor.UserID, UpdatedBy: actor.UserID,
 	}
-	err := s.write(ctx, actor.TenantID, func(ctx context.Context) error {
+	err := s.write(ctx, func(ctx context.Context) error {
 		return s.types.Create(ctx, &entry)
 	})
 	if err != nil {
@@ -83,32 +82,32 @@ func (s *Service) UpdateType(ctx context.Context, actor Actor, id int64, input T
 		return err
 	}
 	entry := Type{
-		ID: id, TenantID: actor.TenantID, Code: input.Code, Name: input.Name,
+		ID: id, Code: input.Code, Name: input.Name,
 		Status: input.Status, UpdatedBy: actor.UserID,
 	}
-	return s.write(ctx, actor.TenantID, func(ctx context.Context) error {
+	return s.write(ctx, func(ctx context.Context) error {
 		return s.types.Update(ctx, entry)
 	})
 }
 
 func (s *Service) DeleteType(ctx context.Context, actor Actor, id int64) error {
-	return s.write(ctx, actor.TenantID, func(ctx context.Context) error {
-		if _, err := s.types.GetForUpdate(ctx, actor.TenantID, id); err != nil {
+	return s.write(ctx, func(ctx context.Context) error {
+		if _, err := s.types.GetForUpdate(ctx, id); err != nil {
 			return err
 		}
-		count, err := s.types.CountItems(ctx, actor.TenantID, id)
+		count, err := s.types.CountItems(ctx, id)
 		if err != nil {
 			return err
 		}
 		if count > 0 {
 			return apperror.Conflict("delete dictionary items first")
 		}
-		return s.types.Delete(ctx, actor.TenantID, id)
+		return s.types.Delete(ctx, id)
 	})
 }
 
 func (s *Service) ListItems(ctx context.Context, actor Actor, typeID int64, page, pageSize int) (ItemPage, error) {
-	return s.items.List(ctx, ItemFilter{TenantID: actor.TenantID, DictTypeID: typeID, Page: page, PageSize: pageSize})
+	return s.items.List(ctx, ItemFilter{DictTypeID: typeID, Page: page, PageSize: pageSize})
 }
 
 func (s *Service) CreateItem(ctx context.Context, actor Actor, input ItemInput) (int64, error) {
@@ -116,12 +115,12 @@ func (s *Service) CreateItem(ctx context.Context, actor Actor, input ItemInput) 
 		return 0, err
 	}
 	entry := Item{
-		TenantID: actor.TenantID, DictTypeID: input.DictTypeID, Label: input.Label, Value: input.Value,
+		DictTypeID: input.DictTypeID, Label: input.Label, Value: input.Value,
 		Color: input.Color, Sort: input.Sort, Status: input.Status,
 		CreatedBy: actor.UserID, UpdatedBy: actor.UserID,
 	}
-	err := s.write(ctx, actor.TenantID, func(ctx context.Context) error {
-		if _, err := s.types.GetForUpdate(ctx, actor.TenantID, input.DictTypeID); err != nil {
+	err := s.write(ctx, func(ctx context.Context) error {
+		if _, err := s.types.GetForUpdate(ctx, input.DictTypeID); err != nil {
 			return err
 		}
 		return s.items.Create(ctx, &entry)
@@ -137,11 +136,11 @@ func (s *Service) UpdateItem(ctx context.Context, actor Actor, id int64, input I
 		return err
 	}
 	entry := Item{
-		ID: id, TenantID: actor.TenantID, DictTypeID: input.DictTypeID, Label: input.Label,
+		ID: id, DictTypeID: input.DictTypeID, Label: input.Label,
 		Value: input.Value, Color: input.Color, Sort: input.Sort, Status: input.Status, UpdatedBy: actor.UserID,
 	}
-	return s.write(ctx, actor.TenantID, func(ctx context.Context) error {
-		if _, err := s.types.GetForUpdate(ctx, actor.TenantID, input.DictTypeID); err != nil {
+	return s.write(ctx, func(ctx context.Context) error {
+		if _, err := s.types.GetForUpdate(ctx, input.DictTypeID); err != nil {
 			return err
 		}
 		return s.items.Update(ctx, entry)
@@ -149,8 +148,8 @@ func (s *Service) UpdateItem(ctx context.Context, actor Actor, id int64, input I
 }
 
 func (s *Service) DeleteItem(ctx context.Context, actor Actor, id int64) error {
-	return s.write(ctx, actor.TenantID, func(ctx context.Context) error {
-		return s.items.Delete(ctx, actor.TenantID, id)
+	return s.write(ctx, func(ctx context.Context) error {
+		return s.items.Delete(ctx, id)
 	})
 }
 
@@ -158,20 +157,20 @@ func (s *Service) DeleteItem(ctx context.Context, actor Actor, id int64) error {
 func (s *Service) EnabledByCode(ctx context.Context, actor Actor, code string, bypassCache bool) ([]Item, error) {
 	_, inTransaction := uow.Tx(ctx)
 	if bypassCache || inTransaction || s.cache == nil {
-		return s.items.ListEnabledByCode(ctx, actor.TenantID, code)
+		return s.items.ListEnabledByCode(ctx, code)
 	}
 	// Pin the version before reading the database so a concurrent fill cannot
 	// restore stale data under the version installed by an invalidation.
-	version, err := s.cache.Version(ctx, actor.TenantID)
+	version, err := s.cache.Version(ctx)
 	if err != nil {
-		return s.items.ListEnabledByCode(ctx, actor.TenantID, code)
+		return s.items.ListEnabledByCode(ctx, code)
 	}
-	if cached, ok := s.cache.Get(ctx, actor.TenantID, code, version); ok {
+	if cached, ok := s.cache.Get(ctx, code, version); ok {
 		return cached, nil
 	}
-	items, err := s.items.ListEnabledByCode(ctx, actor.TenantID, code)
+	items, err := s.items.ListEnabledByCode(ctx, code)
 	if err == nil {
-		s.cache.Set(ctx, actor.TenantID, code, version, items, cacheTTL)
+		s.cache.Set(ctx, code, version, items, cacheTTL)
 	}
 	return items, err
 }

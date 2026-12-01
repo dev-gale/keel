@@ -1,161 +1,62 @@
 ---
 title: 脚本与命令
-description: Makefile 目标、scripts 目录下每个脚本的用途、用法与依赖环境变量
+description: Makefile、独立迁移、新实例备份验证及常用脚本的用法与环境变量。
 ---
 
-仓库根目录的 `Makefile` 是常用操作的统一入口，`scripts/` 下的 shell 脚本可脱离 Make 直接调用（适合放进部署环境的调度器）。
+以下命令从仓库根目录运行。`scripts/` 下的脚本也可由运维调度器独立调用。
 
 ## Makefile 目标
 
-`Makefile` 顶部的 `CONFIG ?= ../configs/server.local.yaml` 是两个后端目标的默认配置路径。
+| 目标 | 用途 |
+| --- | --- |
+| `make dev-server` | 启动 Go API，默认读取 `configs/server.local.yaml`；只执行应用种子，不迁移 |
+| `make dev-web` | 启动前端开发服务器 |
+| `make migrate-up` | 调用 `scripts/migrate.sh`，仅执行迁移，不启动服务 |
+| `make compose-up` / `make compose-down` | 启停 Compose 项目；完整启动命令及所需变量见[快速开始](/keel/guide/getting-started/) |
+| `make test` / `make test-race` | Go 测试 / 竞态检查 |
+| `make lint` / `make build` | 后端 vet 与前端检查 / 编译后端与前端 |
+| `make backup` | 生成 PostgreSQL 备份 |
+| `make verify-restore FILE=<dump>` | 在隔离临时库验证归档 |
+| `make restore FILE=<dump>` | 恢复归档至明确指定的目标库 |
+| `make check-files` | 比对数据库文件元数据与本地文件 |
+| `make check` | 运行 `scripts/check.sh`，检查 Go 与前端 |
 
-| 目标 | 实际命令 | 用途 |
+`make dev-server CONFIG=../configs/server.prod.example.yaml` 可覆盖 API 配置。`scripts/dev.sh` 同时运行 API 和前端，`SERVER_CONFIG` 可覆盖其 API 配置路径。两者都要求事先完成数据库迁移，不需要迁移凭据。
+
+## 独立迁移：scripts/migrate.sh
+
+首次安装只对明确指定的**新空库**执行 `000016_single_instance_baseline`。为命令提供 DDL 角色的 URL；此处 `NEW_DATABASE_MIGRATOR_URL` 代表部署侧注入的凭据：
+
+```bash
+MIGRATION_DATABASE_DSN="$NEW_DATABASE_MIGRATOR_URL" make migrate-up
+```
+
+脚本调用 `go run ./cmd/migrate`，不接收 YAML 路径，也不从 `DATABASE_DSN` 获取凭据。成功后再启动 API；API 的 `DATABASE_DSN` 使用另一个最小权限角色。模块迁移版本检查为 `./scripts/check-migrations.sh`，也可加目标分支参数以检查新增版本高于目标分支。详见[数据库迁移](/keel/docs/migrations/)。
+
+## 备份、隔离验证与恢复
+
+只使用当前单实例基线实例的归档，不用于旧数据库升级或数据合并。数据库归档只含上传文件的元数据，文件内容应单独备份。
+
+1. **备份**：向备份命令单独提供 `BACKUP_DATABASE_DSN`，按 `.env.example` 使用新库的 `keel_migrator`，URL 不含 `x-migrations-*` 选项。运行 `make backup`（`scripts/backup-postgres.sh`），生成 `backups/postgres-<时间戳>.dump`、`.dump.sha256` 和 `.dump.meta.json`。脚本用 `pg_restore --list` 检查归档能读。
+2. **验证**：用 `VERIFY_ADMIN_DSN` 指定隔离维护连接（URL 指向 `postgres` 库，允许创建、删除临时库），运行 `make verify-restore FILE=backups/postgres-<时间戳>.dump`（`scripts/verify-restore.sh`）。脚本在有校验文件时验证 SHA-256，将归档恢复到临时库，检查迁移版本、`dirty` 和核心表计数，生成 `backups/restore-verify-*.json` 后清理临时库。失败时退出码非零，适合接巡检告警。
+3. **恢复**：另建隔离空库，按 `deploy/postgres-init.sh` 准备角色、schema 和默认授权，**不先运行迁移**。用该库 `keel_migrator` 的普通 PostgreSQL URL 设置 `RESTORE_DATABASE_DSN`，运行 `make restore FILE=backups/postgres-<时间戳>.dump`（`scripts/restore-postgres.sh`），核对目标后输入 `RESTORE`。归档不创建 PostgreSQL 角色；对象和迁移状态由归档恢复，授权沿用目标的默认权限。
+4. **复核**：启动前检查迁移状态与核心数据量；用 `/health/ready`、登录、关键只读查询和文件下载验证已恢复的实例。
+
+## 文件与代码检查
+
+`make check-files` 查询 `sys_files` 的本地对象并与文件系统比对。使用仅有读权限的 `DATABASE_DSN`，`LOCAL_STORAGE_ROOT` 应指向新实例的上传目录。脚本排除 `.upload-*` 临时文件，写入 `backups/file-consistency-*.json`；有缺失或孤立文件时非零退出。
+
+`make check` 执行 Go 格式、vet、测试等检查及前端类型检查、lint 和构建。依赖 PostgreSQL 或 Redis 的用例需要专用测试环境；未提供依赖的检查通过，不代表数据库集成测试都已运行。
+
+## 脚本变量速查
+
+| 脚本 | 必需变量 | 常用可选变量 |
 | --- | --- | --- |
-| `make dev-server` | `cd server && go run ./cmd/api -config $(CONFIG)` | 启动后端；启动时自动执行迁移与种子 |
-| `make dev-web` | `cd frontend && npm run dev` | 启动前端 dev server（端口 8000） |
-| `make test` | `cd server && go test ./...` | 后端单测 |
-| `make test-race` | `cd server && go test -race ./...` | 竞态检测 |
-| `make lint` | `go vet ./...` + `npm run typecheck` + `npm run lint` | 后端 vet 与前端类型/检查 |
-| `make build` | `cd server && go build ./...` + `npm run build` | 编译后端、构建前端产物 |
-| `make migrate-up` | `cd server && go run ./cmd/migrate -config $(CONFIG)` | 仅执行迁移，不启动服务 |
-| `make compose-up` / `make compose-down` | `docker compose up -d` / `down` | 起停依赖（Postgres、Redis，`--profile full` 含 server） |
-| `make backup` | `./scripts/backup-postgres.sh` | 生成 PostgreSQL 备份 |
-| `make restore FILE=<dump>` | `./scripts/restore-postgres.sh <dump>` | 恢复到目标库 |
-| `make verify-restore FILE=<dump>` | `./scripts/verify-restore.sh <dump>` | 在临时库验证备份可恢复 |
-| `make check-files` | `./scripts/check-file-consistency.sh` | 比对文件元数据与本地对象 |
-| `make check` | `./scripts/check.sh` | 全量检查（格式化 / vet / 测试 / 漏洞扫描 / 前端） |
-
-覆盖配置路径：
-
-```bash
-make dev-server CONFIG=../configs/server.prod.example.yaml
-```
-
-## scripts/backup-postgres.sh
-
-`pg_dump` 自定义格式备份，附带校验与元数据。
-
-```bash
-export DATABASE_DSN='postgres://backup@127.0.0.1:5432/keel?sslmode=disable'
-./scripts/backup-postgres.sh
-```
-
-行为：
-
-- 缺少 `DATABASE_DSN` 时立即失败；
-- `umask 077`，文件权限收紧；
-- 输出到 `backups/postgres-<YYYYmmdd-HHMMSS>.dump`，格式 `custom`、`--no-owner --no-privileges`；
-- 立即用 `pg_restore --list` 验证归档可读；
-- 生成同名 `.dump.sha256`（`sha256sum` 缺失时退回 `shasum -a 256`）与 `.dump.meta.json`（文件名、sha256、字节数、UTC 创建时间）。
-
-数据库备份只含**文件元数据**，实际上传对象需按存储后端单独备份。
-
-## scripts/restore-postgres.sh
-
-```bash
-export RESTORE_DATABASE_DSN='postgres://admin@127.0.0.1:5432/keel?sslmode=disable'
-./scripts/restore-postgres.sh backups/postgres-20261201-030000.dump
-```
-
-`pg_restore --clean --if-exists --no-owner --no-privileges`，会覆盖目标库中同名对象。脚本要求交互输入 `RESTORE` 才继续，非交互环境需要自行包装（例如 `printf 'RESTORE\n' |`）。恢复目标由 `RESTORE_DATABASE_DSN` 决定，与备份时的 `DATABASE_DSN` 互不影响。
-
-## scripts/verify-restore.sh
-
-在隔离的临时库里试恢复，不触碰生产库。
-
-```bash
-export VERIFY_ADMIN_DSN='postgres://admin@127.0.0.1:5432/postgres?sslmode=disable'
-./scripts/verify-restore.sh backups/postgres-20261201-030000.dump
-```
-
-流程：
-
-1. 若存在 `.sha256` 文件，先校验归档完整性；
-2. 用 `VERIFY_ADMIN_DSN` 创建 `keel_verify_<时间戳>_<pid>` 临时库；
-3. `pg_restore --exit-on-error` 恢复；
-4. 断言表数量 ≥20、`schema_migrations` 有版本且 `dirty` 为假、用户/角色/菜单/API 计数均 ≥1；
-5. 写入 `backups/restore-verify-<时间戳>.json` 报告；
-6. `trap` 清理时 `DROP DATABASE ... WITH (FORCE)`。
-
-任一项断言失败退出码非零，适合直接接巡检告警。
-
-## scripts/check-file-consistency.sh
-
-校验 `sys_files` 中 `provider = 'local'` 的对象键与磁盘文件是否一致。
-
-```bash
-export DATABASE_DSN='postgres://readonly@127.0.0.1:5432/keel?sslmode=disable'
-export LOCAL_STORAGE_ROOT='./server/data/uploads'   # 可选，默认该路径
-./scripts/check-file-consistency.sh
-```
-
-- 存储根目录不存在直接失败；
-- 磁盘侧排除 `.upload-*` 临时文件；
-- 输出 `backups/file-consistency-<时间戳>.json`，包含库内对象数、磁盘对象数、缺失数、孤立数；
-- 有缺失或孤立对象时打印前 20 条并以非零退出。
-
-## scripts/check.sh
-
-提交前的完整检查，串行执行且任一步失败即中断：
-
-```bash
-./scripts/check.sh
-```
-
-1. `gofmt -l ./cmd ./internal ./migrations` 有输出即失败；
-2. `go vet ./...`；
-3. `go test ./...`；
-4. `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`（需要网络）；
-5. 前端 `npm run typecheck`、`npm run lint`、`npm run build`。
-
-集成测试会读取 `TEST_DATABASE_DSN`、`TEST_RUNTIME_DATABASE_DSN`、`TEST_REDIS_ADDR`，缺省时相关用例自动跳过，因此不配这三个变量 `check.sh` 也能通过，但覆盖度会下降。
-
-## scripts/dev.sh
-
-一条命令同时起后端与前端。
-
-```bash
-./scripts/dev.sh
-# 或指定配置
-SERVER_CONFIG=configs/server.prod.example.yaml ./scripts/dev.sh
-```
-
-后端 `go run ./cmd/api -config "../$SERVER_CONFIG"` 以后台进程启动，前端在前台跑 `npm run dev`；脚本退出时通过 `trap` 结束后端进程。默认配置为 `configs/server.local.yaml`。
-
-## scripts/migrate.sh
-
-```bash
-SERVER_CONFIG=configs/server.local.yaml ./scripts/migrate.sh
-```
-
-等价于 `cd server && go run ./cmd/migrate -config ../configs/server.local.yaml`，只跑迁移并打印 `database migrations are up to date`。适合在发布流水线里先于服务启动执行。
-
-## 备份与恢复的推荐顺序
-
-```bash
-# 1) 备份
-DATABASE_DSN='postgres://backup@db:5432/keel?sslmode=require' make backup
-
-# 2) 在隔离库验证
-VERIFY_ADMIN_DSN='postgres://admin@db:5432/postgres?sslmode=require' \
-  make verify-restore FILE=backups/postgres-20261201-030000.dump
-
-# 3) 检查报告中的 migration_dirty 与计数后，再决定是否真实恢复
-RESTORE_DATABASE_DSN='postgres://admin@db:5432/keel?sslmode=require' \
-  make restore FILE=backups/postgres-20261201-030000.dump
-```
-
-恢复后应确认 `/health/ready`、登录与关键只读查询正常，核对迁移版本与核心数据量，并抽查上传文件能从对应存储读取。完整操作指引见 [Agent Skills](/keel/docs/skills/) 中的 `backup-ops`。
-
-## 环境变量速查
-
-| 脚本 | 必需变量 | 可选变量 |
-| --- | --- | --- |
-| `backup-postgres.sh` | `DATABASE_DSN` | `PG_DUMP`、`PG_RESTORE` |
-| `restore-postgres.sh` | `RESTORE_DATABASE_DSN` | `PG_RESTORE` |
+| `migrate.sh` | `MIGRATION_DATABASE_DSN` | — |
+| `dev.sh` | API 运行环境变量 | `SERVER_CONFIG` |
+| `backup-postgres.sh` | `BACKUP_DATABASE_DSN` | `PG_DUMP`、`PG_RESTORE` |
 | `verify-restore.sh` | `VERIFY_ADMIN_DSN` | `PSQL`、`PG_RESTORE` |
+| `restore-postgres.sh` | `RESTORE_DATABASE_DSN` | `PSQL`、`PG_RESTORE` |
 | `check-file-consistency.sh` | `DATABASE_DSN` | `LOCAL_STORAGE_ROOT`、`PSQL` |
-| `dev.sh` / `migrate.sh` | 无 | `SERVER_CONFIG` |
-| `check.sh` | 无 | `TEST_*` 三件套 |
 
-相关页面：[数据库迁移](/keel/docs/migrations/)、[配置项参考](/keel/docs/configuration/)。
+脚本使用的维护凭据仅注入对应进程，不放进 API 环境。相关页面：[部署与运维](/keel/guide/deploy/)、[配置项参考](/keel/docs/configuration/)、[Agent Skills](/keel/docs/skills/)。

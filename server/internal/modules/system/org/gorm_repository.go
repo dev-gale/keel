@@ -32,8 +32,8 @@ func (r *GormRepository) WithinTx(ctx context.Context, fn func(ctx context.Conte
 	return uow.New(r.db).Do(ctx, fn)
 }
 
-func (r *GormRepository) List(ctx context.Context, tenantID int64, scope datascope.Scope) ([]Org, error) {
-	query := r.conn(ctx).Where("tenant_id = ?", tenantID)
+func (r *GormRepository) List(ctx context.Context, scope datascope.Scope) ([]Org, error) {
+	query := r.conn(ctx)
 	if condition, args := scope.OrgCondition("sys_orgs"); condition != "" {
 		query = query.Where(condition, args...)
 	}
@@ -44,9 +44,9 @@ func (r *GormRepository) List(ctx context.Context, tenantID int64, scope datasco
 	return toOrgs(rows), nil
 }
 
-func (r *GormRepository) GetScoped(ctx context.Context, tenantID, id int64, scope datascope.Scope) (Org, error) {
+func (r *GormRepository) GetScoped(ctx context.Context, id int64, scope datascope.Scope) (Org, error) {
 	var row model.Org
-	query := r.conn(ctx).Where("id = ? AND tenant_id = ?", id, tenantID)
+	query := r.conn(ctx).Where("id = ?", id)
 	if condition, args := scope.OrgCondition("sys_orgs"); condition != "" {
 		query = query.Where(condition, args...)
 	}
@@ -56,9 +56,9 @@ func (r *GormRepository) GetScoped(ctx context.Context, tenantID, id int64, scop
 	return toOrg(row), nil
 }
 
-func (r *GormRepository) Get(ctx context.Context, tenantID, id int64) (Org, error) {
+func (r *GormRepository) Get(ctx context.Context, id int64) (Org, error) {
 	var row model.Org
-	if err := r.conn(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).First(&row).Error; err != nil {
+	if err := r.conn(ctx).Where("id = ?", id).First(&row).Error; err != nil {
 		return Org{}, database.DBError(err)
 	}
 	return toOrg(row), nil
@@ -67,7 +67,7 @@ func (r *GormRepository) Get(ctx context.Context, tenantID, id int64) (Org, erro
 func (r *GormRepository) Create(ctx context.Context, entry *Org) error {
 	row := model.Org{
 		SoftAuditBase: model.SoftAuditBase{AuditBase: model.AuditBase{
-			TenantID: entry.TenantID, CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
+			CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
 		}},
 		ParentID: entry.ParentID, Name: entry.Name, Code: entry.Code, Sort: entry.Sort, Status: entry.Status,
 	}
@@ -81,7 +81,7 @@ func (r *GormRepository) Create(ctx context.Context, entry *Org) error {
 }
 
 func (r *GormRepository) Update(ctx context.Context, entry Org) error {
-	result := r.conn(ctx).Model(&model.Org{}).Where("id = ? AND tenant_id = ?", entry.ID, entry.TenantID).
+	result := r.conn(ctx).Model(&model.Org{}).Where("id = ?", entry.ID).
 		Updates(map[string]any{
 			"parent_id": entry.ParentID, "name": entry.Name, "code": entry.Code,
 			"sort": entry.Sort, "status": entry.Status, "updated_by": entry.UpdatedBy,
@@ -89,27 +89,27 @@ func (r *GormRepository) Update(ctx context.Context, entry Org) error {
 	return database.DBError(result.Error)
 }
 
-func (r *GormRepository) CountChildren(ctx context.Context, tenantID, id int64) (int64, error) {
+func (r *GormRepository) CountChildren(ctx context.Context, id int64) (int64, error) {
 	var count int64
 	err := r.conn(ctx).Model(&model.Org{}).
-		Where("parent_id = ? AND tenant_id = ?", id, tenantID).Count(&count).Error
+		Where("parent_id = ?", id).Count(&count).Error
 	return count, err
 }
 
-func (r *GormRepository) CountUsers(ctx context.Context, tenantID, orgID int64) (int64, error) {
+func (r *GormRepository) CountUsers(ctx context.Context, orgID int64) (int64, error) {
 	var count int64
 	err := r.conn(ctx).Model(&model.User{}).
-		Where("org_id = ? AND tenant_id = ?", orgID, tenantID).Count(&count).Error
+		Where("org_id = ?", orgID).Count(&count).Error
 	return count, err
 }
 
-func (r *GormRepository) Delete(ctx context.Context, tenantID, id int64) error {
-	return database.DBError(r.conn(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&model.Org{}).Error)
+func (r *GormRepository) Delete(ctx context.Context, id int64) error {
+	return database.DBError(r.conn(ctx).Where("id = ?", id).Delete(&model.Org{}).Error)
 }
 
 func toOrg(row model.Org) Org {
 	return Org{
-		ID: row.ID, TenantID: row.TenantID, ParentID: row.ParentID, Name: row.Name, Code: row.Code,
+		ID: row.ID, ParentID: row.ParentID, Name: row.Name, Code: row.Code,
 		Sort: row.Sort, Status: row.Status,
 		CreatedBy: row.CreatedBy, UpdatedBy: row.UpdatedBy, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}

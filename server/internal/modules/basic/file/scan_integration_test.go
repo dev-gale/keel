@@ -72,7 +72,7 @@ func createScanFixture(t *testing.T, db *gorm.DB, service *Service, content stri
 		t.Fatal(err)
 	}
 	record := &model.File{
-		TenantID: 1, Provider: provider.Name(), Bucket: provider.Bucket(), ObjectKey: key,
+		Provider: provider.Name(), Bucket: provider.Bucket(), ObjectKey: key,
 		OriginalName: "integration.txt", Extension: "txt", MIME: "text/plain", SizeBytes: int64(len(content)),
 		SHA256: "integration", FileType: "document", Source: "user_upload", UploaderID: 1, Status: "active",
 		ScanStatus: scanStatus,
@@ -109,7 +109,7 @@ func TestFileScanStateMachineIntegration(t *testing.T) {
 			Status: ScanClean, Engine: "stub", SignatureVersion: "sig-1", Detail: "stream: OK",
 		}})
 		record := createScanFixture(t, db, service, "clean content", "pending_scan")
-		if _, _, err := service.Open(context.Background(), 1, record.ID); apperror.As(err).Code != apperror.CodeConflict {
+		if _, _, err := service.Open(context.Background(), record.ID); apperror.As(err).Code != apperror.CodeConflict {
 			t.Fatalf("pending file must not be downloadable: %v", err)
 		}
 		scanned, err := service.ScanFile(context.Background(), record.ID)
@@ -119,7 +119,7 @@ func TestFileScanStateMachineIntegration(t *testing.T) {
 		if scanned.ScanStatus != "clean" || scanned.ScanSignatureVersion != "sig-1" {
 			t.Fatalf("unexpected scan state: %#v", scanned)
 		}
-		_, reader, err := service.Open(context.Background(), 1, record.ID)
+		_, reader, err := service.Open(context.Background(), record.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -142,7 +142,7 @@ func TestFileScanStateMachineIntegration(t *testing.T) {
 		if scanned.ScanStatus != "infected" {
 			t.Fatalf("expected infected state: %#v", scanned)
 		}
-		if _, _, err := service.Open(context.Background(), 1, record.ID); apperror.As(err).Code != apperror.CodeConflict {
+		if _, _, err := service.Open(context.Background(), record.ID); apperror.As(err).Code != apperror.CodeConflict {
 			t.Fatalf("infected file must be blocked: %v", err)
 		}
 	})
@@ -230,7 +230,7 @@ func TestBulkRescanRequeuesAllActiveFiles(t *testing.T) {
 	}, stubScanner{result: ScanResult{Status: ScanClean, Engine: "stub"}})
 	first := createScanFixture(t, db, service, "bulk one", "clean")
 	second := createScanFixture(t, db, service, "bulk two", "infected")
-	queued, err := service.RescanAll(context.Background(), 1, 1)
+	queued, err := service.RescanAll(context.Background(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}

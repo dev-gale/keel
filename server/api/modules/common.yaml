@@ -1,0 +1,104 @@
+# Keel OpenAPI fragment. Entry point: ../openapi.yaml
+components:
+  parameters:
+    OptionIDs:
+      name: ids
+      in: query
+      description: 逗号分隔的正整数 ID。只传 ids 时按 ID 回显，包含停用项。同时传 keyword 时，回显项排在搜索结果前。
+      schema: { type: string, example: "1,2,3" }
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+    ListPage:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    ListPageSize:
+      name: page_size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    ListStatus:
+      name: status
+      in: query
+      description: 状态精确匹配，省略或留空时列出所有状态
+      schema: { type: string, enum: [enabled, disabled] }
+  responses:
+    Options:
+      description: 成功。搜索只返回启用项，按 ID 回显可包含停用项。总计最多 50 条。
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message, data]
+            properties:
+              code: { type: integer, const: 0 }
+              message: { type: string, example: ok }
+              request_id: { type: string }
+              data:
+                type: array
+                maxItems: 50
+                items:
+                  type: object
+                  required: [id, label, status]
+                  properties:
+                    id: { type: integer, format: int64 }
+                    label: { type: string, description: 资源名称 }
+                    status: { type: string, enum: [enabled, disabled] }
+    OK:
+      description: 成功，返回标准响应信封。列表响应通过 data 返回 items、total、page 和 page_size。
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: { type: integer, example: 0 }
+              message: { type: string, example: ok }
+              data: {}
+              request_id: { type: string }
+    OKNoData:
+      description: 成功（X-7），以 HTTP 200 返回标准响应信封，省略 data 字段。
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message]
+            properties:
+              code: { type: integer, const: 0 }
+              message: { type: string, example: ok }
+              request_id: { type: string }
+    InvalidArgument:
+      description: 参数校验失败（业务码 40000）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: 40000, message: invalid argument }
+    NotFound:
+      description: 资源不存在（业务码 40400）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: 40400, message: resource not found }
+    Unauthorized:
+      description: Missing, expired, revoked or replayed session
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooManyRequests:
+      description: Login rate limit
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Unique constraint or concurrent state conflict
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      properties:
+        code: { type: integer, example: 40102 }
+        message: { type: string }
+        request_id: { type: string }

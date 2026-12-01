@@ -1,13 +1,14 @@
 {
   "name": "keel-admin-web",
   "private": true,
-  "version": "0.3.1",
+  "version": "0.4.0",
   "scripts": {
     "dev": "UMI_ENV=dev MOCK=none max dev --port 8000",
     "start": "UMI_ENV=dev MOCK=none max dev --port 8000",
     "build": "max build",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint src config tests",
+    "test": "node --test tests/*.test.cjs tests/e2e/*.test.cjs",
     "postinstall": "max setup",
     "e2e": "node tests/e2e/smoke.cjs",
     "e2e:api": "node tests/e2e/api-flow.cjs"

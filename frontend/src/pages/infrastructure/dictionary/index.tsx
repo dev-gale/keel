@@ -17,8 +17,9 @@ import { buildPageQuery } from '@/utils/query';
 import { errorMessage } from '@/utils/error';
 import { STATUS_ENUM } from '@/constants/status';
 import { modalWidthFor } from '@/constants/modalWidth';
-import { apiRequest, type PageData } from '@/services/request';
-import type { DictItem, DictType } from '@/services/types';
+import {
+  deleteDictItem, deleteDictType, listDictItems, listDictTypes, saveDictItem, saveDictType, type DictItem, type DictType,
+} from '@/services/infrastructure/dictionary';
 
 const STATUS_OPTIONS = [
   { label: '启用', value: 'enabled' },
@@ -75,7 +76,7 @@ export default function DictionaryPage() {
           page_size: (value) => Number(value ?? 200),
         },
       );
-      const data = await apiRequest<PageData<DictType>>(`/dict-types?${query}`);
+      const data = await listDictTypes(query);
       setTypes(data.items);
     } catch (error) {
       message.error(errorMessage(error));
@@ -103,7 +104,7 @@ export default function DictionaryPage() {
 
   const removeType = async (record: DictType) => {
     try {
-      await apiRequest<void>(`/dict-types/${record.id}`, { method: 'DELETE' });
+      await deleteDictType(record.id);
       message.success(`已删除类型「${record.name}」`);
       if (selectedTypeId === record.id) setSelectedTypeId(null);
       await loadTypes();
@@ -145,7 +146,7 @@ export default function DictionaryPage() {
           title="删除该字典项？"
           onConfirm={async () => {
             try {
-              await apiRequest(`/dict-items/${record.id}`, { method: 'DELETE' });
+              await deleteDictItem(record.id);
               message.success(`已删除项「${record.label}」`);
               itemAction.current?.reload();
             } catch (error) {
@@ -299,7 +300,7 @@ export default function DictionaryPage() {
                     value: (value) => (typeof value === 'string' ? value.trim() : ''),
                   },
                 );
-                const data = await apiRequest<PageData<DictItem>>(`/dict-items?${query}`);
+                const data = await listDictItems(query);
                 return { data: data.items, total: data.total, success: true };
               }}
             />
@@ -316,10 +317,7 @@ export default function DictionaryPage() {
         onCancel={() => setTypeFormOpen(false)}
         onFinish={async (values) => {
           try {
-            await apiRequest<void>(typeEditing ? `/dict-types/${typeEditing.id}` : '/dict-types', {
-              method: typeEditing ? 'PUT' : 'POST',
-              body: values,
-            });
+            await saveDictType(values, typeEditing?.id);
             message.success(typeEditing ? '已保存' : '已创建');
             setTypeFormOpen(false);
             await loadTypes();
@@ -345,13 +343,7 @@ export default function DictionaryPage() {
         onFinish={async (values) => {
           if (!activeType) return false;
           try {
-            await apiRequest<void>(itemEditing ? `/dict-items/${itemEditing.id}` : '/dict-items', {
-              method: itemEditing ? 'PUT' : 'POST',
-              body: {
-                ...values,
-                dict_type_id: itemEditing?.dict_type_id ?? activeType.id,
-              },
-            });
+            await saveDictItem({ ...values, dict_type_id: itemEditing?.dict_type_id ?? activeType.id }, itemEditing?.id);
             message.success(itemEditing ? '已保存' : '已创建');
             setItemFormOpen(false);
             itemAction.current?.reload();

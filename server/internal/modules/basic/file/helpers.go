@@ -75,8 +75,8 @@ func trimDot(ext string) string {
 
 func timeNow() time.Time { return time.Now() }
 
-func buildObjectKey(tenantID int64, ext string) string {
-	return fmt.Sprintf("%d/%s/%s%s", tenantID, timeNow().Format("2006/01"), uuid.NewString(), ext)
+func buildObjectKey(ext string) string {
+	return fmt.Sprintf("%s/%s%s", timeNow().Format("2006/01"), uuid.NewString(), ext)
 }
 
 func fileType(ext, detected string) string {

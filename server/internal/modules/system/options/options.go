@@ -54,8 +54,8 @@ var escapeLike = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
 const selectedID = "id = ANY(?::bigint[])"
 
 // List takes a GORM model query and fixed search and sort columns from the caller.
-func List(db *gorm.DB, tenantID int64, q Query, searchColumns []string, order string) ([]View, error) {
-	db = db.Select("id, name AS label, status").Where("tenant_id = ?", tenantID)
+func List(db *gorm.DB, q Query, searchColumns []string, order string) ([]View, error) {
+	db = db.Select("id, name AS label, status")
 	ids := pq.Int64Array(q.ids)
 	if q.Keyword == "" && len(q.ids) > 0 {
 		db = db.Where(selectedID, ids)

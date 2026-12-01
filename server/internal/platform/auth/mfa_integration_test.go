@@ -57,7 +57,7 @@ func newMFAIntegrationService(t *testing.T) (*Service, *gorm.DB, *redis.Client) 
 			ChallengeTTL: config.Duration{Duration: 5 * time.Minute}, RecoveryCodes: 6,
 		},
 	}
-	service, err := NewService(db, rdb, authConfig, config.Features{}, observability.NewMetrics(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	service, err := NewService(db, rdb, authConfig, observability.NewMetrics(), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func createMFAUser(t *testing.T, db *gorm.DB, suffix string) model.User {
 		t.Fatal(err)
 	}
 	user := model.User{
-		TenantID: DefaultTenantID, Username: "mfa_test_" + suffix,
+		Username:     "mfa_test_" + suffix,
 		PasswordHash: hash, Nickname: "MFA Test", Status: "enabled",
 	}
 	if err := db.Create(&user).Error; err != nil {
@@ -168,7 +168,7 @@ func TestMFAEnrollmentVerificationAndRecovery(t *testing.T) {
 		t.Fatalf("unexpected security info: %#v", info)
 	}
 
-	identity := model.AuthIdentity{TenantID: user.TenantID, Provider: "test-idp", Subject: "subject-" + user.Username, UserID: user.ID, Email: "mfa@example.com"}
+	identity := model.AuthIdentity{Provider: "test-idp", Subject: "subject-" + user.Username, UserID: user.ID, Email: "mfa@example.com"}
 	if err := db.Create(&identity).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -203,12 +203,12 @@ func TestMFASuperEnrollmentChallenge(t *testing.T) {
 	service.cfg.MFA.RequireSuper = true
 	user := createMFAUser(t, db, "super")
 	var role model.Role
-	if err := db.Where("tenant_id = ? AND code = ?", DefaultTenantID, "super_admin").FirstOrCreate(&role, model.Role{
-		TenantID: DefaultTenantID, Code: "super_admin", Name: "Super Admin", DataScope: "all", Status: "enabled",
+	if err := db.Where("code = ?", "super_admin").FirstOrCreate(&role, model.Role{
+		Code: "super_admin", Name: "Super Admin", DataScope: "all", Status: "enabled",
 	}).Error; err != nil {
 		t.Fatal(err)
 	}
-	userRole := model.UserRole{TenantID: DefaultTenantID, UserID: user.ID, RoleID: role.ID}
+	userRole := model.UserRole{UserID: user.ID, RoleID: role.ID}
 	if err := db.Create(&userRole).Error; err != nil {
 		t.Fatal(err)
 	}

@@ -17,8 +17,8 @@ const SuperAdminCode = "super_admin"
 
 // Role is the role aggregate root.
 type Role struct {
-	ID        int64
-	TenantID  int64
+	ID int64
+
 	Code      string
 	Name      string
 	DataScope string
@@ -40,7 +40,6 @@ type RoleDetail struct {
 
 // RoleFilter narrows the role listing query.
 type RoleFilter struct {
-	TenantID int64
 	Keyword  string
 	Status   string
 	Page     int

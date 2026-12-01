@@ -29,7 +29,7 @@ func scopeFiles(query *gorm.DB, filter Filter) *gorm.DB {
 
 func (r *GormRepository) List(ctx context.Context, filter Filter) (Page, error) {
 	query := scopeFiles(r.db.WithContext(ctx).Model(&model.File{}).
-		Where("sys_files.tenant_id = ? AND sys_files.status = 'active'", filter.TenantID), filter)
+		Where("sys_files.status = 'active'"), filter)
 	if filter.Keyword != "" {
 		query = query.Where("original_name ILIKE ?", "%"+filter.Keyword+"%")
 	}
@@ -60,9 +60,9 @@ func (r *GormRepository) List(ctx context.Context, filter Filter) (Page, error) 
 	return Page{Items: items, Total: total}, nil
 }
 
-func (r *GormRepository) Get(ctx context.Context, tenantID, id int64) (Record, error) {
+func (r *GormRepository) Get(ctx context.Context, id int64) (Record, error) {
 	var row model.File
-	if err := r.db.WithContext(ctx).Where("id = ? AND tenant_id = ? AND status = 'active'", id, tenantID).First(&row).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("id = ? AND status = 'active'", id).First(&row).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return Record{}, notFound()
 		}
@@ -82,20 +82,20 @@ func (r *GormRepository) Create(ctx context.Context, entry *Record) error {
 	return nil
 }
 
-func (r *GormRepository) MarkDeleted(ctx context.Context, tenantID, id, actorID int64) (int64, error) {
+func (r *GormRepository) MarkDeleted(ctx context.Context, id, actorID int64) (int64, error) {
 	result := r.db.WithContext(ctx).Model(&model.File{}).
-		Where("id = ? AND tenant_id = ? AND status = 'active'", id, tenantID).
+		Where("id = ? AND status = 'active'", id).
 		Updates(map[string]any{"status": "deleted", "updated_by": actorID})
 	return result.RowsAffected, result.Error
 }
 
-func (r *GormRepository) Purge(ctx context.Context, tenantID, id int64) error {
-	return r.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&model.File{}).Error
+func (r *GormRepository) Purge(ctx context.Context, id int64) error {
+	return r.db.WithContext(ctx).Where("id = ?", id).Delete(&model.File{}).Error
 }
 
-func (r *GormRepository) CountAccessible(ctx context.Context, tenantID, id int64, filter Filter) (int64, error) {
+func (r *GormRepository) CountAccessible(ctx context.Context, id int64, filter Filter) (int64, error) {
 	query := scopeFiles(r.db.WithContext(ctx).Model(&model.File{}).
-		Where("sys_files.id = ? AND sys_files.tenant_id = ? AND sys_files.status = 'active'", id, tenantID), filter)
+		Where("sys_files.id = ? AND sys_files.status = 'active'", id), filter)
 	var count int64
 	err := query.Count(&count).Error
 	return count, err
@@ -186,16 +186,16 @@ func (r *GormRepository) UpdateScanResult(ctx context.Context, id int64, update 
 	return r.db.WithContext(ctx).Model(&model.File{}).Where("id = ?", id).Updates(values).Error
 }
 
-func (r *GormRepository) ResetForRescan(ctx context.Context, tenantID, id, actorID int64) (int64, error) {
+func (r *GormRepository) ResetForRescan(ctx context.Context, id, actorID int64) (int64, error) {
 	result := r.db.WithContext(ctx).Model(&model.File{}).
-		Where("id = ? AND tenant_id = ? AND status = 'active' AND scan_status <> 'scanning'", id, tenantID).
+		Where("id = ? AND status = 'active' AND scan_status <> 'scanning'", id).
 		Updates(r.rescanValues(actorID))
 	return result.RowsAffected, result.Error
 }
 
-func (r *GormRepository) ResetAllForRescan(ctx context.Context, tenantID, actorID int64) (int64, error) {
+func (r *GormRepository) ResetAllForRescan(ctx context.Context, actorID int64) (int64, error) {
 	result := r.db.WithContext(ctx).Model(&model.File{}).
-		Where("tenant_id = ? AND status = 'active' AND scan_status <> 'scanning'", tenantID).
+		Where("status = 'active' AND scan_status <> 'scanning'").
 		Updates(r.rescanValues(actorID))
 	return result.RowsAffected, result.Error
 }
@@ -210,7 +210,7 @@ func (r *GormRepository) rescanValues(actorID int64) map[string]any {
 
 func toRecord(row model.File) Record {
 	return Record{
-		ID: row.ID, TenantID: row.TenantID, Provider: row.Provider, Bucket: row.Bucket, ObjectKey: row.ObjectKey,
+		ID: row.ID, Provider: row.Provider, Bucket: row.Bucket, ObjectKey: row.ObjectKey,
 		OriginalName: row.OriginalName, Extension: row.Extension, MIME: row.MIME, SizeBytes: row.SizeBytes,
 		SHA256: row.SHA256, FileType: row.FileType, Source: row.Source, BizType: row.BizType, BizID: row.BizID,
 		UploaderID: row.UploaderID, Status: row.Status,
@@ -224,7 +224,7 @@ func toRecord(row model.File) Record {
 func toPO(entry Record) model.File {
 	return model.File{
 		SoftAuditBase: model.SoftAuditBase{AuditBase: model.AuditBase{
-			Base: model.Base{ID: entry.ID}, TenantID: entry.TenantID,
+			Base:      model.Base{ID: entry.ID},
 			CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
 		}},
 		Provider: entry.Provider, Bucket: entry.Bucket, ObjectKey: entry.ObjectKey,

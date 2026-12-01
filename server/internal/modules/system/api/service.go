@@ -9,8 +9,7 @@ import (
 
 // Actor carries the requesting principal.
 type Actor struct {
-	TenantID int64
-	UserID   int64
+	UserID int64
 }
 
 // Service implements the API catalogue use cases.
@@ -29,11 +28,11 @@ func (s *Service) Options(ctx context.Context, actor Actor, query options.Query)
 	if err := query.Validate(); err != nil {
 		return nil, err
 	}
-	return s.repo.Options(ctx, actor.TenantID, query)
+	return s.repo.Options(ctx, query)
 }
 
 func (s *Service) List(ctx context.Context, actor Actor, filter Filter) (Page, error) {
-	filter.TenantID = actor.TenantID
+
 	return s.repo.List(ctx, filter)
 }
 
@@ -43,7 +42,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, input APIInput) (int6
 		return 0, err
 	}
 	entry := API{
-		TenantID: actor.TenantID, Method: input.Method, Path: input.Path, Name: input.Name,
+		Method: input.Method, Path: input.Path, Name: input.Name,
 		GroupName: input.GroupName, Status: input.Status,
 		CreatedBy: actor.UserID, UpdatedBy: actor.UserID,
 	}
@@ -62,7 +61,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id int64, input APIIn
 		return err
 	}
 	entry := API{
-		ID: id, TenantID: actor.TenantID, Method: input.Method, Path: input.Path, Name: input.Name,
+		ID: id, Method: input.Method, Path: input.Path, Name: input.Name,
 		GroupName: input.GroupName, Status: input.Status, UpdatedBy: actor.UserID,
 	}
 	if err := s.repo.Update(ctx, entry); err != nil {
@@ -74,10 +73,10 @@ func (s *Service) Update(ctx context.Context, actor Actor, id int64, input APIIn
 // Delete removes an endpoint together with its menu relations.
 func (s *Service) Delete(ctx context.Context, actor Actor, id int64) error {
 	if err := s.tx.WithinTx(ctx, func(tx Repository) error {
-		if err := tx.DeleteLinks(ctx, actor.TenantID, id); err != nil {
+		if err := tx.DeleteLinks(ctx, id); err != nil {
 			return err
 		}
-		return tx.Delete(ctx, actor.TenantID, id)
+		return tx.Delete(ctx, id)
 	}); err != nil {
 		return err
 	}

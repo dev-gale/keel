@@ -148,21 +148,25 @@
 /* ---------- 特性 bento ---------- */
 .keel-bento {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   gap: 1rem;
 }
 
-.keel-card {
+.keel-bento > .keel-card {
+  /* Starlight 的 Markdown 相邻元素外边距不能参与卡片排版。 */
+  margin: 0;
   grid-column: span 2;
   border: 1px solid var(--keel-border);
   border-radius: var(--keel-radius);
   padding: 1.4rem;
+  overflow-wrap: anywhere;
   background: var(--sl-color-bg);
   transition: border-color .15s ease, transform .15s ease;
 }
 
+.keel-bento > .keel-card:where(:nth-child(n + 4)) { grid-column: span 3; }
 .keel-card:hover { border-color: var(--sl-color-accent); transform: translateY(-2px); }
-.keel-card.wide { grid-column: span 3; }
 .keel-card h3 { font-size: 1.02rem; margin: 0 0 .5rem; font-weight: 500; }
 .keel-card p { margin: 0; color: var(--sl-color-gray-3); font-size: var(--sl-text-sm); line-height: 1.65; }
 .keel-card .ico { font-size: 1.3rem; margin-block-end: .6rem; display: block; }
@@ -286,14 +290,15 @@
 @media (max-width: 900px) {
   .keel-hero { grid-template-columns: 1fr; gap: 2rem; padding-block: 2.5rem 3rem; }
   .keel-shot { transform: none; }
-  .keel-bento { grid-template-columns: repeat(2, 1fr); }
-  .keel-card, .keel-card.wide { grid-column: span 1; }
+  .keel-bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .keel-bento > .keel-card { grid-column: auto; }
+  .keel-bento > .keel-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .keel-ai-grid { grid-template-columns: 1fr; }
   .keel-layer { grid-template-columns: 1fr; gap: .4rem; }
 }
 
 @media (max-width: 560px) {
-  .keel-bento { grid-template-columns: 1fr; }
+  .keel-bento { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
   .keel-section { padding-block: 3rem; }
 }
 

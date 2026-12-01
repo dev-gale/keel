@@ -4,7 +4,9 @@ CONFIG ?= ../configs/server.local.yaml
 .PHONY: dev-server dev-web test test-race lint build migrate-up compose-up compose-down backup restore verify-restore check-files check
 
 dev-server:
-	cd server && go run ./cmd/api -config $(CONFIG)
+	cd server && env -u MIGRATION_DATABASE_DSN -u MIGRATION_DB_PASSWORD -u POSTGRES_PASSWORD \
+		-u BACKUP_DATABASE_DSN -u RESTORE_DATABASE_DSN -u VERIFY_ADMIN_DSN \
+		go run ./cmd/api -config "$(CONFIG)"
 
 dev-web:
 	cd frontend && npm run dev
@@ -24,13 +26,13 @@ build:
 	cd frontend && npm run build
 
 migrate-up:
-	cd server && go run ./cmd/migrate -config $(CONFIG)
+	./scripts/migrate.sh
 
 compose-up:
-	docker compose up -d
+	docker compose -p keel-single --profile full up -d --build
 
 compose-down:
-	docker compose down
+	docker compose -p keel-single --profile full down
 
 backup:
 	./scripts/backup-postgres.sh

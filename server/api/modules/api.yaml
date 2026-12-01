@@ -1,0 +1,49 @@
+# Keel OpenAPI fragment. Entry point: ../openapi.yaml
+paths:
+  /apis:
+    get:
+      tags: [RBAC]
+      summary: API 资源列表
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/ListPage"
+        - $ref: "./common.yaml#/components/parameters/ListPageSize"
+        - { name: keyword, in: query, description: 路径、名称或分组模糊匹配, schema: { type: string } }
+        - { name: method, in: query, description: HTTP 方法精确匹配, schema: { type: string } }
+        - $ref: "./common.yaml#/components/parameters/ListStatus"
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+        "400": { $ref: "./common.yaml#/components/responses/InvalidArgument" }
+  /apis/options:
+    get:
+      tags: [RBAC]
+      summary: API 资源选项
+      parameters:
+        - { name: keyword, in: query, description: 路径、名称或分组模糊匹配, schema: { type: string } }
+        - $ref: "./common.yaml#/components/parameters/OptionIDs"
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/Options" }
+        "400": { $ref: "./common.yaml#/components/responses/InvalidArgument" }
+  /apis/{id}:
+    parameters:
+      - $ref: "./common.yaml#/components/parameters/Id"
+    put:
+      tags: [RBAC]
+      summary: 更新 API 资源并刷新 Casbin 策略
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method, path, name]
+              properties:
+                method: { type: string, description: 支持 GET、POST、PUT、PATCH、DELETE，服务端转为大写 }
+                path: { type: string, description: 必须以 /api/v1/ 开头 }
+                name: { type: string }
+                group_name: { type: string }
+                status: { type: string, enum: [enabled, disabled], default: enabled }
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OKNoData" }
+        "400": { $ref: "./common.yaml#/components/responses/InvalidArgument" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }

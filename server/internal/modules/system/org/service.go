@@ -12,8 +12,7 @@ const maxHierarchyDepth = 50
 
 // Actor carries the acting principal for auditing columns.
 type Actor struct {
-	TenantID int64
-	UserID   int64
+	UserID int64
 }
 
 // Service implements the organization use cases.
@@ -28,7 +27,7 @@ func NewService(repo OrgRepository, tx Transactor) *Service {
 
 // List returns the accessible organizations as a tree.
 func (s *Service) List(ctx context.Context, actor Actor, scope datascope.Scope) ([]Org, error) {
-	entries, err := s.repo.List(ctx, actor.TenantID, scope)
+	entries, err := s.repo.List(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -50,12 +49,12 @@ func (s *Service) Create(ctx context.Context, actor Actor, scope datascope.Scope
 		return 0, apperror.Forbidden("data scope does not permit this parent organization")
 	}
 	entry := Org{
-		TenantID: actor.TenantID, ParentID: input.ParentID, Name: input.Name, Code: input.Code,
+		ParentID: input.ParentID, Name: input.Name, Code: input.Code,
 		Sort: input.Sort, Status: input.Status,
 		CreatedBy: actor.UserID, UpdatedBy: actor.UserID,
 	}
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		if err := s.validateParent(ctx, actor.TenantID, 0, input.ParentID); err != nil {
+		if err := s.validateParent(ctx, 0, input.ParentID); err != nil {
 			return err
 		}
 		return s.repo.Create(ctx, &entry)
@@ -78,14 +77,14 @@ func (s *Service) Update(ctx context.Context, actor Actor, scope datascope.Scope
 		return apperror.Forbidden("data scope does not permit this parent organization")
 	}
 	return s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		existing, err := s.repo.GetScoped(ctx, actor.TenantID, id, scope)
+		existing, err := s.repo.GetScoped(ctx, id, scope)
 		if err != nil {
 			return err
 		}
 		if !scope.All && input.ParentID == nil && existing.ParentID != nil {
 			return apperror.Forbidden("data scope does not permit moving an organization to the root")
 		}
-		if err := s.validateParent(ctx, actor.TenantID, id, input.ParentID); err != nil {
+		if err := s.validateParent(ctx, id, input.ParentID); err != nil {
 			return err
 		}
 		existing.ParentID = input.ParentID
@@ -100,22 +99,22 @@ func (s *Service) Update(ctx context.Context, actor Actor, scope datascope.Scope
 
 // Delete removes one organization node once it is a leaf without users.
 func (s *Service) Delete(ctx context.Context, actor Actor, scope datascope.Scope, id int64) error {
-	if _, err := s.repo.GetScoped(ctx, actor.TenantID, id, scope); err != nil {
+	if _, err := s.repo.GetScoped(ctx, id, scope); err != nil {
 		return err
 	}
-	children, _ := s.repo.CountChildren(ctx, actor.TenantID, id)
+	children, _ := s.repo.CountChildren(ctx, id)
 	if children > 0 {
 		return apperror.Conflict("delete child organizations first")
 	}
-	users, _ := s.repo.CountUsers(ctx, actor.TenantID, id)
+	users, _ := s.repo.CountUsers(ctx, id)
 	if users > 0 {
 		return apperror.Conflict("organization is assigned to users")
 	}
-	return s.repo.Delete(ctx, actor.TenantID, id)
+	return s.repo.Delete(ctx, id)
 }
 
 // validateParent rejects self-parenting, cycles and missing parents.
-func (s *Service) validateParent(ctx context.Context, tenantID, selfID int64, parentID *int64) error {
+func (s *Service) validateParent(ctx context.Context, selfID int64, parentID *int64) error {
 	if parentID == nil {
 		return nil
 	}
@@ -124,7 +123,7 @@ func (s *Service) validateParent(ctx context.Context, tenantID, selfID int64, pa
 	}
 	current := *parentID
 	for depth := 0; depth < maxHierarchyDepth; depth++ {
-		parent, err := s.repo.Get(ctx, tenantID, current)
+		parent, err := s.repo.Get(ctx, current)
 		if err != nil {
 			return apperror.Invalid("parent organization not found")
 		}

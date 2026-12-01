@@ -8,7 +8,6 @@ const { loadPayloadTransport } = require('./payload-client.cjs');
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:8080';
 const USERNAME = process.env.E2E_USERNAME || 'admin';
 const PASSWORD = process.env.E2E_PASSWORD || '';
-const TENANT = process.env.E2E_TENANT || 'default';
 const REFRESH_COOKIE = process.env.E2E_REFRESH_COOKIE || 'keel_refresh';
 
 const results = [];
@@ -28,7 +27,7 @@ async function main() {
 
   const login = await call('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ tenant_code: TENANT, username: USERNAME, password: PASSWORD }),
+    body: JSON.stringify({ username: USERNAME, password: PASSWORD }),
   });
   check('POST /auth/login', login.status === 200, String(login.status));
   const token = login.payload?.data?.access_token;
@@ -45,8 +44,6 @@ async function main() {
     '/apis?page_size=5',
     '/orgs',
     '/positions?page_size=5',
-    '/tenant-packages',
-    '/tenants',
     '/dict-types?page_size=5',
     '/files?page_size=5',
     '/jobs?page_size=5',

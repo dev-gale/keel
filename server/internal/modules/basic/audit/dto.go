@@ -94,9 +94,9 @@ func (f *LogFilter) ValidateQuery(startAt, endAt string) error {
 }
 
 type LogView struct {
-	ID         int64  `json:"id"`
-	Type       string `json:"type"`
-	TenantID   int64  `json:"tenant_id"`
+	ID   int64  `json:"id"`
+	Type string `json:"type"`
+
 	UserID     int64  `json:"user_id"`
 	Username   string `json:"username"`
 	Module     string `json:"module"`
@@ -120,7 +120,7 @@ type LogView struct {
 
 func ToLogView(entry LogEntry) LogView {
 	return LogView{
-		ID: entry.ID, Type: entry.Type, TenantID: entry.TenantID, UserID: entry.UserID, Username: entry.Username,
+		ID: entry.ID, Type: entry.Type, UserID: entry.UserID, Username: entry.Username,
 		Module: entry.Module, Action: entry.Action, TargetType: entry.TargetType, TargetID: entry.TargetID,
 		DetailJSON: entry.DetailJSON, RequestID: entry.RequestID, Method: entry.Method, RoutePath: entry.RoutePath,
 		Status: entry.Status, LatencyMS: entry.LatencyMS, Result: entry.Result, StatusCode: entry.StatusCode,

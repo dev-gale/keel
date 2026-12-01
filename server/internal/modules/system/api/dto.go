@@ -30,7 +30,7 @@ type APIInput struct {
 // Normalize trims, normalises and validates the payload in place.
 func (in *APIInput) Normalize() error {
 	// The legacy contract rejected missing required fields while decoding the
-	// body, so an absent method, path or name still yields the same response.
+	// body, so an absent method, path or name still yields the same response
 	if in.Method == "" || in.Path == "" || in.Name == "" {
 		return apperror.Invalid("invalid request body")
 	}

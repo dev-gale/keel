@@ -1,0 +1,81 @@
+# Keel OpenAPI fragment. Entry point: ../openapi.yaml
+paths:
+  /dict-types:
+    get:
+      tags: [Dictionary]
+      summary: 字典类型列表
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/ListPage"
+        - $ref: "./common.yaml#/components/parameters/ListPageSize"
+        - { name: keyword, in: query, description: 编码或名称模糊匹配, schema: { type: string } }
+        - { name: code, in: query, description: 编码精确匹配, schema: { type: string } }
+        - { name: name, in: query, description: 名称模糊匹配, schema: { type: string } }
+        - $ref: "./common.yaml#/components/parameters/ListStatus"
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+        "400": { $ref: "./common.yaml#/components/responses/InvalidArgument" }
+  /dict-items:
+    get:
+      tags: [Dictionary]
+      summary: 字典项列表
+      parameters:
+        - { name: dict_type_id, in: query, required: true, schema: { type: integer } }
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+    post:
+      tags: [Dictionary]
+      summary: 创建字典项
+      requestBody:
+        $ref: "#/components/requestBodies/DictItemInput"
+      responses:
+        "201": { $ref: "./common.yaml#/components/responses/OK" }
+        "400": { $ref: "./common.yaml#/components/responses/InvalidArgument" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+  /dict-items/{id}:
+    parameters:
+      - $ref: "./common.yaml#/components/parameters/Id"
+    put:
+      tags: [Dictionary]
+      summary: 更新字典项
+      requestBody:
+        $ref: "#/components/requestBodies/DictItemInput"
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OKNoData" }
+        "400": { $ref: "./common.yaml#/components/responses/InvalidArgument" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+    delete:
+      tags: [Dictionary]
+      summary: 删除字典项
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OKNoData" }
+        "400": { $ref: "./common.yaml#/components/responses/InvalidArgument" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+  /dicts/{code}:
+    get:
+      tags: [Dictionary]
+      summary: 按编码读取启用的字典项
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+        - { name: bypass_cache, in: query, description: 为 true 时直接读取数据库, schema: { type: boolean, default: false } }
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+        "400": { $ref: "./common.yaml#/components/responses/InvalidArgument" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+components:
+  requestBodies:
+    DictItemInput:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [dict_type_id, label, value]
+            properties:
+              dict_type_id: { type: integer, format: int64, minimum: 1 }
+              label: { type: string, description: 去除首尾空白后长度为 1 至 100 字节 }
+              value: { type: string, description: 去除首尾空白后长度为 1 至 100 字节 }
+              color: { type: string, description: 去除首尾空白后最多 32 字节 }
+              sort: { type: integer }
+              status: { type: string, enum: [enabled, disabled], default: enabled }

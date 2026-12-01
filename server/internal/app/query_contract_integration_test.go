@@ -28,22 +28,14 @@ import (
 )
 
 func TestX6QueryContractIntegration(t *testing.T) {
-	f := setupX1(t, true)
-	tenantID := f.tenant.ID
-	base := model.SoftAuditBase{AuditBase: model.AuditBase{TenantID: tenantID, CreatedBy: f.user.ID, UpdatedBy: f.user.ID}}
+	f := setupX1(t)
+	base := model.SoftAuditBase{AuditBase: model.AuditBase{CreatedBy: f.user.ID, UpdatedBy: f.user.ID}}
 	insert := func(row any) {
 		t.Helper()
 		if err := f.db.Create(row).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	t.Cleanup(func() {
-		for _, table := range []string{"sys_positions", "sys_dict_types", "sys_jobs"} {
-			if err := f.db.Exec("DELETE FROM "+table+" WHERE tenant_id = ?", tenantID).Error; err != nil {
-				t.Errorf("clean up %s: %v", table, err)
-			}
-		}
-	})
 
 	apis := []model.API{
 		{SoftAuditBase: base, Method: "GET", Path: "/api/v1/x6/alpha", Name: "Alpha", Status: "enabled"},
@@ -72,9 +64,9 @@ func TestX6QueryContractIntegration(t *testing.T) {
 	success := true
 	for i, timestamp := range []time.Time{instant.Add(-time.Second), instant, instant.Add(time.Second), instant.Add(2 * time.Second)} {
 		logBase := model.Base{CreatedAt: timestamp}
-		operation := model.SysLog{Type: audit.TypeOperation, Base: logBase, TenantID: tenantID, UserID: f.user.ID, Username: f.user.Username, Module: "x6", Action: "update"}
-		login := model.SysLog{Type: audit.TypeLogin, Base: logBase, TenantID: tenantID, Username: f.user.Username, Success: &success, ReasonCode: "password"}
-		reqLog := model.SysLog{Type: audit.TypeRequest, Base: logBase, TenantID: tenantID, UserID: f.user.ID, Method: "GET", Status: 200, RequestID: fmt.Sprintf("x6-request-%d", i)}
+		operation := model.SysLog{Type: audit.TypeOperation, Base: logBase, UserID: f.user.ID, Username: f.user.Username, Module: "x6", Action: "update"}
+		login := model.SysLog{Type: audit.TypeLogin, Base: logBase, Username: f.user.Username, Success: &success, ReasonCode: "password"}
+		reqLog := model.SysLog{Type: audit.TypeRequest, Base: logBase, UserID: f.user.ID, Method: "GET", Status: 200, RequestID: fmt.Sprintf("x6-request-%d", i)}
 		if i == 1 {
 			operation.Action = "create"
 			reqLog.RequestID = "x6-exact"
@@ -92,7 +84,7 @@ func TestX6QueryContractIntegration(t *testing.T) {
 	}
 
 	resolver := datascope.NewResolver(f.db)
-	super := contextx.Principal{TenantID: tenantID, UserID: f.user.ID, IsSuper: true}
+	super := contextx.Principal{UserID: f.user.ID, IsSuper: true}
 	group := f.router.Group("/api/v1", x5Principal(super))
 	apiRepo := systemapi.NewGormRepository(f.db)
 	systemapi.NewHandler(systemapi.NewService(apiRepo, apiRepo, policyReloaderAdapter{f.authz}), resolver).RegisterRoutes(group)
@@ -148,8 +140,14 @@ func TestX6QueryContractIntegration(t *testing.T) {
 	} {
 		t.Run("status"+tc.path, func(t *testing.T) {
 			path := "/api/v1" + tc.path
-			assertPage(t, path, url.Values{"status": {"enabled"}}, tc.enabled)
-			assertPage(t, path, url.Values{"status": {"disabled"}}, tc.disabled)
+			enabled := url.Values{"status": {"enabled"}}
+			disabled := url.Values{"status": {"disabled"}}
+			if tc.path == "/apis" {
+				enabled.Set("keyword", "/api/v1/x6/")
+				disabled.Set("keyword", "/api/v1/x6/")
+			}
+			assertPage(t, path, enabled, tc.enabled)
+			assertPage(t, path, disabled, tc.disabled)
 			f.request(t, http.MethodGet, path+"?status=unknown", "", "", nil, http.StatusBadRequest, apperror.CodeInvalidArgument)
 		})
 	}
@@ -199,8 +197,8 @@ func TestX6QueryContractIntegration(t *testing.T) {
 	t.Run("login time with data scope", func(t *testing.T) {
 		role := model.Role{SoftAuditBase: base, Code: "x6_self", Name: "X6 Self", Status: "enabled", DataScope: "self"}
 		insert(&role)
-		insert(&model.UserRole{TenantID: tenantID, UserID: f.user.ID, RoleID: role.ID})
-		self := contextx.Principal{TenantID: tenantID, UserID: f.user.ID}
+		insert(&model.UserRole{UserID: f.user.ID, RoleID: role.ID})
+		self := contextx.Principal{UserID: f.user.ID}
 		f.router.GET("/self/logs", x5Principal(self), auditHandler.List)
 		assertPage(t, "/self/logs", url.Values{
 			"type": {audit.TypeLogin}, "start_at": {start}, "end_at": {end},

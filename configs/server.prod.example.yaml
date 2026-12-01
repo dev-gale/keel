@@ -7,19 +7,21 @@ app:
   shutdown_timeout: 15s
 
 database:
-  runtime_dsn: "postgres://keel_runtime:CHANGE_ME@postgres:5432/keel?sslmode=require"
-  dsn: "postgres://admin:CHANGE_ME@postgres:5432/keel?sslmode=require"
+  # 注入新库的 keel_app DSN，例如 postgres://keel_app@postgres:5432/keel_single?sslmode=require。
+  dsn: ""
   max_open_conns: 50
   max_idle_conns: 20
   conn_max_lifetime: 1h
 
 redis:
   addr: "redis:6379"
-  password: "CHANGE_ME"
+  # 注入 REDIS_PASSWORD（Redis 启用认证时）。
+  password: ""
   db: 0
 
 auth:
-  hash_secret: "CHANGE_TO_AT_LEAST_32_RANDOM_CHARACTERS"
+  # 注入 AUTH_HASH_SECRET。
+  hash_secret: ""
   access_ttl: 15m
   refresh_ttl: 168h
   session_absolute_ttl: 720h
@@ -34,7 +36,8 @@ auth:
     enabled: true
     require_super: true
     issuer: "Keel"
-    encryption_key: "CHANGE_TO_AT_LEAST_32_CHARACTERS_MFA_KEY"
+    # 注入 MFA_ENCRYPTION_KEY。
+    encryption_key: ""
     challenge_ttl: 5m
     recovery_codes: 10
   oidc:
@@ -46,9 +49,6 @@ auth:
 admin:
   username: "admin"
   password: ""
-
-features:
-  tenant_enabled: true
 
 storage:
   default_provider: "local"
@@ -84,7 +84,7 @@ observability:
   metrics_addr: ":9090"
   # Non-loopback ops listeners require a Bearer token (constant-time compared).
   ops:
-    auth_token: "generate-with-openssl-rand-hex-24-and-replace"
+    auth_token: "" # 注入 OPS_AUTH_TOKEN。
   otel_enabled: false
   otel_endpoint: ""
   otel_insecure: false

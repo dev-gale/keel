@@ -2,6 +2,13 @@
  * 通用树操作纯函数（F-69）：支持任意 `{ id, children }` 形状的节点。
  */
 
+/** 树形下拉选项。 */
+export interface TreeSelectOption {
+  label: string;
+  value: number;
+  children?: TreeSelectOption[];
+}
+
 /** 树节点最小形状约束：children 与自身同类型 */
 export type TreeLike<T> = {
   id: number | string;

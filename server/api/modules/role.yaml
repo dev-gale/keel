@@ -1,0 +1,59 @@
+# Keel OpenAPI fragment. Entry point: ../openapi.yaml
+paths:
+  /roles:
+    get:
+      tags: [RBAC]
+      summary: 角色列表
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+    post:
+      tags: [RBAC]
+      summary: 创建角色
+      responses:
+        "201": { $ref: "./common.yaml#/components/responses/OK" }
+  /roles/options:
+    get:
+      tags: [RBAC]
+      summary: 角色选项
+      parameters:
+        - { name: keyword, in: query, description: 角色编码或名称模糊匹配, schema: { type: string } }
+        - $ref: "./common.yaml#/components/parameters/OptionIDs"
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/Options" }
+        "400": { $ref: "./common.yaml#/components/responses/InvalidArgument" }
+  /roles/{id}/status:
+    parameters:
+      - $ref: "./common.yaml#/components/parameters/Id"
+    put:
+      tags: [RBAC]
+      summary: 启用或停用角色
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [enabled, disabled] }
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+  /roles/{id}/menus:
+    parameters:
+      - $ref: "./common.yaml#/components/parameters/Id"
+    put:
+      tags: [RBAC]
+      summary: 替换角色菜单授权并刷新 Casbin 策略
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                menu_ids:
+                  type: array
+                  items: { type: integer, format: int64 }
+                  description: 显式授权节点 ID，服务端补全祖先
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }

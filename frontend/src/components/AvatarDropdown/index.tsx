@@ -6,7 +6,8 @@ import type React from 'react';
 import { useState } from 'react';
 import EntityModalForm from '@/components/EntityModalForm';
 import type { InitialState } from '@/services/access';
-import { apiRequest, clearClientSession, logoutRequest } from '@/services/request';
+import { changePassword, logoutRequest } from '@/services/auth';
+import { clearClientSession } from '@/services/request';
 import { PASSWORD_RULES } from '@/constants/password';
 
 interface PasswordFormValues {
@@ -66,10 +67,7 @@ export default function AvatarDropdown({ children }: { children: React.ReactNode
         labelCol={['当前密码', '新密码', '确认新密码']}
         onFinish={async (values) => {
           try {
-            await apiRequest('/auth/password', {
-              method: 'PUT',
-              body: { old_password: values.old_password, new_password: values.new_password },
-            });
+            await changePassword(values.old_password, values.new_password);
             message.success('密码已更新，请重新登录');
             setPasswordOpen(false);
             clearClientSession();

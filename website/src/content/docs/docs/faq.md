@@ -32,44 +32,36 @@ export AUTH_HASH_SECRET="$(openssl rand -hex 32)"
 export MFA_ENCRYPTION_KEY="$(openssl rand -hex 32)"
 ```
 
-同类错误还有 `auth.mfa.encryption_key must contain at least 32 characters`（MFA 开启时必填）、`admin.password is required to initialize the admin account`（全新库首次启动必须有口令）、`database.runtime_dsn is required for multi-tenant production`。完整规则见[配置项参考](/keel/docs/configuration/)。
+同类错误还有 `auth.mfa.encryption_key must contain at least 32 characters`（MFA 开启时必填）、`admin.password is required to initialize the admin account`（全新库首次启动必须有口令）和 `database.dsn is required`（API 没有运行连接串）。完整规则见[配置项参考](/keel/docs/configuration/)。
 
 ### 启动报 `protected route <METHOD> <path> is not registered in sys_apis`
 
 新加了受保护路由但没写 `sys_apis` 行。启动时 `verifyRouteRegistry` 比对 Gin 路由与数据库登记表，未登记直接退出。
 
-写一条迁移插入 API 行，或临时用管理端「API 管理」补录：
+通过模块迁移插入 API 行，用迁移连接先应用到从单实例基线建立的库，再启动新版 API：
 
 ```sql
-INSERT INTO sys_apis (tenant_id, method, path, name, group_name, status)
-VALUES (1, 'GET', '/api/v1/your-path', '你的接口', '你的分组', 'enabled');
+INSERT INTO sys_apis (method, path, name, group_name, status)
+VALUES ('GET', '/api/v1/your-path', '你的接口', '你的分组', 'enabled');
 ```
 
 反之，`sys_apis` 里有记录但没对应路由只会打 warning（`API registry entry has no matching route`）。`GET /api/v1/files/:id/download` 是唯一豁免项。
 
 ## 迁移失败
 
-### `schema_migrations.dirty` 为真，服务拒绝启动
+### `make migrate-up` 失败或状态为 `dirty=true`
 
-迁移在事务内失败会留下 dirty 标记。先看当前状态：
-
-```bash
-psql "$DATABASE_DSN" -c "select version, dirty from schema_migrations"
-```
-
-常见原因：
-
-- **迁移账号无法绕过 RLS**。`000014`、`000015` 依赖 `SET LOCAL row_security = off` 读取全量历史，必须用 `DATABASE_DSN` 指定的账号，不能用受 RLS 约束的 `keel_runtime`。
-- **`000015` 报 `navigation seed incomplete: missing menus ...`**。库里有被软删的父菜单，导致子节点被跳过。这是完整性断言，需要先处理数据再重试。
-- **`000014` 锁超时**。该迁移对三张日志表加 `ACCESS EXCLUSIVE` 锁，需要业务写入暂停窗口。
-
-确认失败语句已手工补齐后，才把标记置回干净：
+只对明确指定的新实例数据库操作。确认 `MIGRATION_DATABASE_DSN` 的路径含新库名，迁移角色可连接并在对应 schema 执行 DDL，不要改用应用的 `DATABASE_DSN`，也不要给应用补 DDL 权限。用迁移角色的普通 PostgreSQL 客户端连接核对状态（`psql` 不带 golang-migrate 专用 URL 参数）：
 
 ```sql
-UPDATE schema_migrations SET dirty = false;
+SELECT version, dirty FROM keel_migrations.schema_migrations;
 ```
 
-否则先 `make verify-restore` 验证备份，再考虑重建。回滚方式与 no-op down 的迁移清单见[数据库迁移](/keel/docs/migrations/)。
+上例使用 Compose 的 schema 布局。仅有基线时预期 `16`、`false`。迁移失败先定位原因并停止发布，不直接改 dirty 标记。首次部署若没有要保留的数据，可修正配置后在另一个新空库重试；不要对旧库运行新命令。详见[数据库迁移](/keel/docs/migrations/)。
+
+### API 报缺业务表，但迁移已成功
+
+最常见的是两个进程连接到不同的数据库，或应用账号未获业务表/序列权限。核对两个 URL 的主机、端口和库名，确认最小权限运行角色的表权限。API 启动不会自动迁移。
 
 ## payload 加密
 
@@ -120,9 +112,7 @@ redis-cli DEL "auth:login:rl:user:admin"
 
 ### 登录成功但接口立刻返回 40104 `session_revoked`
 
-`security_version` 机制生效：改密、撤销角色、禁用租户会递增用户或租户的版本号，所有旧 Access Token 立即失效（`auth_sessions.user_sv` / `tenant_sv` 不匹配）。
-
-这是预期行为。重新登录即可。若整批用户同时被踢，检查是否有批量改角色或改租户状态的运维操作，可用 `GET /api/v1/logs?type=login&result=denied` 排查。
+改密、撤权、禁用账号或主动下线会使受影响的会话失效。用户级撤销会校验 `auth_sessions.user_sv` 与用户 `security_version`，单会话也可独立撤销。账号仍启用且获准时可重新登录；若多人同时下线，查看近期角色或账号变更的审计，以及 `GET /api/v1/logs?type=login&result=denied` 的登录拒绝原因。
 
 ### 忘记管理员密码
 
@@ -132,14 +122,14 @@ redis-cli DEL "auth:login:rl:user:admin"
 
 ### MCP 连不上或返回 415 / 403
 
-`/mcp` 有五道前置检查，按顺序命中：
+按响应定位 `/mcp` 失败的阶段；Origin 校验早于 Bearer 校验：
 
 | 现象 | 原因 | 修复 |
 | --- | --- | --- |
-| `401` + `authentication required` | 缺 `Authorization: Bearer` | 加令牌 |
+| `403` 裸状态码 | `Origin` 不在 `CORS_ALLOWED_ORIGINS` 或不合法 | 仅把可信来源加入允许列表 |
+| `401` + `authentication required` | 缺 `Authorization: Bearer` | 加有效令牌 |
+| `400` + `unsupported protocol version` | `MCP-Protocol-Version` 头给了但不支持 | 使用支持的协议版本，如 `2025-06-18` |
 | `415` + `-32600` | `Content-Type` 不是 `application/json` | 改请求头 |
-| `400` + `unsupported protocol version` | `MCP-Protocol-Version` 头给了但不支持 | 去掉该头或改成 `2025-06-18` |
-| `403` 裸状态码 | `Origin` 头不在 `CORS_ALLOWED_ORIGINS` | 加来源或去掉 Origin |
 | `202` 无响应体 | 请求没带 `id`，被当成通知 | 加 `id` 字段 |
 | `-32602` + `invalid tool arguments` | 传了未定义的参数 | 解码是严格模式，删掉多余字段 |
 
@@ -176,7 +166,7 @@ Cookie 方面：
 
 ### 顶栏下拉菜单的二级项没有图标
 
-ProLayout `BaseMenu` 的 `hasIcon` 只对 level 0 生效，Keel 已通过 `menuItemRender` 重建标题节点补偿（`0.3.1` 起）。若仍无图标，检查菜单数据的 `icon` 字段是否为空——迁移只回填空值，不覆盖运维配置。
+ProLayout `BaseMenu` 的 `hasIcon` 只对 level 0 生效，Keel 通过 `menuItemRender` 补齐顶栏下拉项。若仍无图标，检查菜单的 `icon` 字段是否为空、是否使用支持的图标名。基线只写入初始导航，应用重启不会重建这些记录。
 
 ### 上传成功但下载 404 / 403
 

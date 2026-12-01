@@ -9,8 +9,7 @@ import (
 
 // Actor carries the acting principal for auditing columns.
 type Actor struct {
-	TenantID int64
-	UserID   int64
+	UserID int64
 }
 
 // Service implements the position use cases.
@@ -28,11 +27,11 @@ func (s *Service) Options(ctx context.Context, actor Actor, query options.Query)
 	if err := query.Validate(); err != nil {
 		return nil, err
 	}
-	return s.repo.Options(ctx, actor.TenantID, query)
+	return s.repo.Options(ctx, query)
 }
 
 func (s *Service) List(ctx context.Context, actor Actor, filter Filter) (Page, error) {
-	filter.TenantID = actor.TenantID
+
 	return s.repo.List(ctx, filter)
 }
 
@@ -45,7 +44,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, input Input) (int64, 
 		return 0, err
 	}
 	entry := Position{
-		TenantID: actor.TenantID, Code: input.Code, Name: input.Name, Sort: input.Sort, Status: input.Status,
+		Code: input.Code, Name: input.Name, Sort: input.Sort, Status: input.Status,
 		CreatedBy: actor.UserID, UpdatedBy: actor.UserID,
 	}
 	if err := s.repo.Create(ctx, &entry); err != nil {
@@ -63,19 +62,19 @@ func (s *Service) Update(ctx context.Context, actor Actor, id int64, input Input
 		return err
 	}
 	return s.repo.Update(ctx, Position{
-		ID: id, TenantID: actor.TenantID, Code: input.Code, Name: input.Name, Sort: input.Sort,
+		ID: id, Code: input.Code, Name: input.Name, Sort: input.Sort,
 		Status: input.Status, UpdatedBy: actor.UserID,
 	})
 }
 
 // Delete removes one position once no user holds it.
 func (s *Service) Delete(ctx context.Context, actor Actor, id int64) error {
-	assigned, err := s.repo.CountAssignments(ctx, actor.TenantID, id)
+	assigned, err := s.repo.CountAssignments(ctx, id)
 	if err != nil {
 		return err
 	}
 	if assigned > 0 {
 		return apperror.Conflict("remove the position from its users before deleting it")
 	}
-	return s.repo.Delete(ctx, actor.TenantID, id)
+	return s.repo.Delete(ctx, id)
 }

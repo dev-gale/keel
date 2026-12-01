@@ -40,7 +40,7 @@ func (h *Handler) List(c *gin.Context) {
 		return
 	}
 	principal := ginutil.Actor(c)
-	actor := Actor{TenantID: principal.TenantID, UserID: principal.UserID, Scope: scope}
+	actor := Actor{UserID: principal.UserID, Scope: scope}
 	page, err := h.svc.List(c.Request.Context(), actor, query.LogFilter)
 	if err != nil {
 		response.Fail(c, err)

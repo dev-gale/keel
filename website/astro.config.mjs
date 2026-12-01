@@ -27,7 +27,19 @@ export default defineConfig({
         },
         {
           label: '参考文档',
-          items: [{ autogenerate: { directory: 'docs' } }],
+          items: [
+            'docs/configuration',
+            'docs/scripts',
+            'docs/migrations',
+            'docs/api',
+            'docs/llms-txt',
+            'docs/skills',
+            'docs/mcp',
+            'docs/security',
+            'docs/faq',
+            'docs/release-workflow',
+            'docs/changelog',
+          ],
         },
       ],
       head: [

@@ -45,7 +45,7 @@ func TestAIIntegrationPublicLLMs(t *testing.T) {
 }
 
 func TestAIIntegrationAuthenticated(t *testing.T) {
-	f := setupX1(t, true)
+	f := setupX1(t)
 	logger := slog.Default()
 	sqlDB, err := sql.Open("pgx", os.Getenv("TEST_DATABASE_DSN"))
 	if err != nil {
@@ -84,10 +84,10 @@ func TestAIIntegrationAuthenticated(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	base := model.SoftAuditBase{AuditBase: model.AuditBase{TenantID: f.tenant.ID}}
+	base := model.SoftAuditBase{AuditBase: model.AuditBase{}}
 	role := model.Role{SoftAuditBase: base, Code: "ai_reader", Name: "AI reader", Status: "enabled", DataScope: "self"}
 	create(&role)
-	create(&model.UserRole{TenantID: f.tenant.ID, UserID: f.user.ID, RoleID: role.ID})
+	create(&model.UserRole{UserID: f.user.ID, RoleID: role.ID})
 	menu := model.Menu{SoftAuditBase: base, Code: "ai_reader", Name: "AI reader", Type: "menu", Status: "enabled"}
 	create(&menu)
 	create(&model.User{SoftAuditBase: base, Username: "other-ai-user", Status: "enabled", PasswordHash: "unused"})
@@ -141,13 +141,15 @@ func TestAIIntegrationAuthenticated(t *testing.T) {
 	call("list_skills", `{}`, -32003)
 	call("list_users", `{}`, -32003)
 	for _, path := range []string{"/api/v1/skills", "/api/v1/skills/:name", "/api/v1/users", "/api/v1/logs", "/api/v1/dicts/:code"} {
-		api := model.API{SoftAuditBase: base, Method: http.MethodGet, Path: path, Name: path, Status: "enabled"}
-		create(&api)
-		if err := f.db.Exec("INSERT INTO sys_menu_apis (tenant_id, menu_id, api_id) VALUES (?, ?, ?)", f.tenant.ID, menu.ID, api.ID).Error; err != nil {
+		var api model.API
+		if err := f.db.Where("method = ? AND path = ?", http.MethodGet, path).First(&api).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := f.db.Exec("INSERT INTO sys_menu_apis (menu_id, api_id) VALUES (?, ?)", menu.ID, api.ID).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	create(&model.RoleMenu{TenantID: f.tenant.ID, RoleID: role.ID, MenuID: menu.ID})
+	create(&model.RoleMenu{RoleID: role.ID, MenuID: menu.ID})
 	if err := f.authz.Reload(t.Context(), false); err != nil {
 		t.Fatal(err)
 	}

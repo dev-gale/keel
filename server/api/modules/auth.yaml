@@ -1,0 +1,138 @@
+# Keel OpenAPI fragment. Entry point: ../openapi.yaml
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: 登录并创建服务端会话
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string, format: password }
+                captcha_id: { type: string }
+                captcha_code: { type: string }
+      responses:
+        "200":
+          description: 登录成功；Refresh Token 通过 HttpOnly Cookie 下发
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginEnvelope"
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "429": { $ref: "./common.yaml#/components/responses/TooManyRequests" }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      summary: 轮换 Refresh Token 并签发新的 Access Token
+      responses:
+        "200":
+          description: 刷新成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginEnvelope"
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: 当前用户、角色、菜单与权限
+      responses:
+        "200":
+          description: Profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer, example: 0 }
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/Profile" }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: 注销当前会话
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OKNoData" }
+  /auth/sessions:
+    get:
+      tags: [Auth]
+      summary: 当前用户活动会话
+      responses:
+        "200":
+          description: Session list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer }
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Session" }
+components:
+  schemas:
+    Menu:
+      type: object
+      properties:
+        id: { type: integer }
+        parent_id: { type: integer, nullable: true }
+        type: { type: string, enum: [directory, menu, button] }
+        code: { type: string }
+        name: { type: string }
+        path: { type: string }
+        component: { type: string }
+        perm_code: { type: string }
+        icon: { type: string }
+        sort: { type: integer }
+        children:
+          type: array
+          items: { $ref: "#/components/schemas/Menu" }
+    Profile:
+      type: object
+      properties:
+        user: { $ref: "./user.yaml#/components/schemas/User" }
+        roles: { type: array, items: { type: string } }
+        permissions: { type: array, items: { type: string } }
+        menus:
+          type: array
+          items: { $ref: "#/components/schemas/Menu" }
+    LoginResult:
+      type: object
+      properties:
+        access_token: { type: string }
+        access_expires_at: { type: string, format: date-time }
+        profile: { $ref: "#/components/schemas/Profile" }
+        mfa_required: { type: boolean }
+        mfa_challenge_type: { type: string, enum: [enroll, verify] }
+        mfa_challenge_token: { type: string }
+        recovery_codes:
+          description: Returned only on successful enrollment confirmation.
+          type: array
+          items: { type: string }
+    LoginEnvelope:
+      type: object
+      properties:
+        code: { type: integer, example: 0 }
+        message: { type: string }
+        data: { $ref: "#/components/schemas/LoginResult" }
+        request_id: { type: string }
+    Session:
+      type: object
+      properties:
+        id: { type: integer }
+        device_name: { type: string }
+        ip: { type: string }
+        user_agent: { type: string }
+        last_seen_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        current: { type: boolean }

@@ -52,8 +52,7 @@ func (h *Handler) scopeFilter(c *gin.Context) (Filter, error) {
 }
 
 func (h *Handler) canAccess(c *gin.Context, id int64, filter Filter) (bool, error) {
-	filter.TenantID = ginutil.TenantID(c, 1)
-	count, err := h.svc.repo.CountAccessible(c.Request.Context(), filter.TenantID, id, filter)
+	count, err := h.svc.repo.CountAccessible(c.Request.Context(), id, filter)
 	if err != nil {
 		return false, err
 	}
@@ -67,7 +66,6 @@ func (h *Handler) List(c *gin.Context) {
 		return
 	}
 	p := pagination.Parse(c)
-	filter.TenantID = ginutil.TenantID(c, 1)
 	filter.Keyword = strings.TrimSpace(c.Query("keyword"))
 	filter.FileType = c.Query("file_type")
 	filter.Source = c.Query("source")
@@ -118,7 +116,7 @@ func (h *Handler) Upload(c *gin.Context) {
 	if release != nil {
 		defer release()
 	}
-	record, err := h.svc.Upload(c.Request.Context(), principal.TenantID, principal.UserID, header, content, opts)
+	record, err := h.svc.Upload(c.Request.Context(), principal.UserID, header, content, opts)
 	if err != nil {
 		response.Fail(c, err)
 		return
@@ -149,7 +147,7 @@ func (h *Handler) beginIdempotency(c *gin.Context, content io.ReadSeeker, opts U
 		return "", "", nil, true
 	}
 	digest := hex.EncodeToString(hasher.Sum(nil)) + "|" + opts.Source + "|" + opts.BizType + "|" + opts.BizID
-	redisKey := fmt.Sprintf("idem:file:%d:%d:%s", principal.TenantID, principal.UserID, idempotencyKey)
+	redisKey := fmt.Sprintf("idem:file:%d:%s", principal.UserID, idempotencyKey)
 	release := func() { h.redis.Del(c.Request.Context(), redisKey+":lock") }
 	locked, err := h.redis.SetNX(c.Request.Context(), redisKey+":lock", "1", 5*time.Minute).Result()
 	if err != nil {
@@ -208,10 +206,10 @@ func (h *Handler) Download(c *gin.Context) {
 		response.Fail(c, invalidDownloadTicket())
 		return
 	}
-	// The ticket supplies the principal for tenant-aware storage and audit.
-	ctx = contextx.WithPrincipal(ctx, contextx.Principal{UserID: claims.UserID, TenantID: claims.TenantID})
+	// The ticket supplies the principal for download audit attribution.
+	ctx = contextx.WithPrincipal(ctx, contextx.Principal{UserID: claims.UserID})
 	c.Request = c.Request.WithContext(ctx)
-	record, reader, err := h.svc.Open(ctx, claims.TenantID, id)
+	record, reader, err := h.svc.Open(ctx, id)
 	if err != nil {
 		if apperror.As(err).Code == apperror.CodeNotFound {
 			err = invalidDownloadTicket()
@@ -240,7 +238,7 @@ func (h *Handler) RescanAll(c *gin.Context) {
 		return
 	}
 	principal := ginutil.Actor(c)
-	count, err := h.svc.RescanAll(c.Request.Context(), ginutil.TenantID(c, 1), principal.UserID)
+	count, err := h.svc.RescanAll(c.Request.Context(), principal.UserID)
 	if err != nil {
 		response.Fail(c, err)
 		return
@@ -268,7 +266,7 @@ func (h *Handler) Rescan(c *gin.Context) {
 		return
 	}
 	principal := ginutil.Actor(c)
-	record, err := h.svc.Rescan(c.Request.Context(), ginutil.TenantID(c, 1), id, principal.UserID)
+	record, err := h.svc.Rescan(c.Request.Context(), id, principal.UserID)
 	if err != nil {
 		response.Fail(c, err)
 		return
@@ -296,7 +294,7 @@ func (h *Handler) Delete(c *gin.Context) {
 		return
 	}
 	principal := ginutil.Actor(c)
-	if err := h.svc.Delete(c.Request.Context(), ginutil.TenantID(c, 1), id, principal.UserID); err != nil {
+	if err := h.svc.Delete(c.Request.Context(), id, principal.UserID); err != nil {
 		response.Fail(c, err)
 		return
 	}

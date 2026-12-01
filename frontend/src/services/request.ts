@@ -7,59 +7,7 @@
  * - 401 触发单飞刷新并重放原请求；刷新失败广播 auth:expired。
  */
 
-export interface Envelope<T> {
-  code: number;
-  message: string;
-  data: T;
-  request_id?: string;
-}
-
-export interface PageData<T> {
-  items: T[];
-  total: number;
-  page: number;
-  page_size: number;
-}
-
-export interface MenuNode {
-  id: number;
-  parent_id?: number | null;
-  type: 'directory' | 'menu' | 'button';
-  code: string;
-  name: string;
-  path: string;
-  component: string;
-  icon: string;
-  sort: number;
-  children?: MenuNode[];
-}
-
-export interface Profile {
-  user: {
-    id: number;
-    username: string;
-    nickname: string;
-    email: string;
-    phone: string;
-    avatar: string;
-    org_id?: number | null;
-    status: string;
-  };
-  roles: string[];
-  permissions: string[];
-  menus: MenuNode[];
-  features: { tenant: boolean };
-}
-
-export interface LoginResult {
-  access_token?: string;
-  access_expires_at?: string;
-  profile?: Profile;
-  mfa_required?: boolean;
-  mfa_challenge_type?: 'verify' | 'enroll';
-  mfa_challenge_token?: string;
-  recovery_codes?: string[];
-}
+import type { Envelope, LoginResult, Profile } from './types';
 
 let accessToken = '';
 let refreshing: Promise<boolean> | null = null;
@@ -518,63 +466,4 @@ export async function refreshSession(): Promise<Profile | undefined> {
   } catch {
     return undefined;
   }
-}
-
-export async function loginRequest(
-  tenantCode: string | undefined,
-  username: string,
-  password: string,
-  captchaID?: string,
-  captchaCode?: string,
-): Promise<LoginResult> {
-  const result = await apiRequest<LoginResult>('/auth/login', {
-    method: 'POST',
-    skipAuth: true,
-    skipRefresh: true,
-    body: {
-      tenant_code: tenantCode || 'default',
-      username,
-      password,
-      captcha_id: captchaID,
-      captcha_code: captchaCode,
-    },
-  });
-  if (result.access_token) {
-    accessToken = result.access_token;
-  }
-  return result;
-}
-
-export async function logoutRequest(): Promise<void> {
-  try {
-    await apiRequest('/auth/logout', { method: 'POST' });
-  } finally {
-    clearClientSession();
-  }
-}
-
-export function getCaptcha() {
-  return apiRequest<{ enabled: boolean; captcha_id?: string; image?: string }>('/auth/captcha', {
-    skipAuth: true,
-    skipRefresh: true,
-  });
-}
-
-export function getOIDCProviders() {
-  return apiRequest<{ name: string; display_name: string; login_url: string }[]>('/auth/oidc/providers', {
-    skipAuth: true,
-    skipRefresh: true,
-  });
-}
-
-export function switchTenant(targetTenantID: number) {
-  return apiRequest<LoginResult>('/auth/switch-tenant', {
-    method: 'POST',
-    body: { target_tenant_id: targetTenantID },
-  }).then((result) => {
-    if (result.access_token) {
-      accessToken = result.access_token;
-    }
-    return result;
-  });
 }

@@ -11,9 +11,10 @@ Keel（龙骨）是一套完整的开源中后台框架：Go + PostgreSQL 的后
 - **DDD 四层模块化后端**：handler / service / repository / dto 分层，端口-适配器隔离，业务模块可独立演进
 - **不透明双 Token 认证**：Access Token 仅内存、Refresh 走 HttpOnly Cookie，服务端哈希存储 + Redis 会话 + 轮换/重放检测，无 JWT
 - **Casbin 内存 RBAC**：角色 → 菜单 → API 三级授权，策略热更新（outbox 可靠投递），每次请求按路由+方法校验
-- **应用层请求响应加密**：ECDH-P256 临时协商 + AES-256-GCM 双向密钥，防内部链路明文（可选开关）
+- **应用层请求响应加密**：ECDH-P256 临时协商 + AES-256-GCM 双向密钥，保护 `/api/v1` 的业务请求与响应；不替代 HTTPS
 - **统一审计日志**：操作 / 登录 / 请求三类日志单表存储（`sys_logs`），按类型筛选，含 result/status_code 审计字段
-- **安全会话治理**：security_version 版本号机制，改密 / 撤权 / 禁用租户即时失效旧令牌
+- **安全会话治理**：用户 `security_version` 与会话撤销机制，改密、撤权、禁用账号后旧会话失效；支持 MFA 与 OIDC
+- **组织数据范围**：接口授权之外，按 `all`、`self`、`org`、`org_children`、`custom_org` 限制业务记录访问
 - **AI 集成三件套**：
   - `GET /llms.txt` —— LLM 可发现的项目索引
   - `GET /api/v1/skills` —— 仓库自带 Agent 操作技能（SKILL.md）
@@ -23,45 +24,28 @@ Keel（龙骨）是一套完整的开源中后台框架：Go + PostgreSQL 的后
 
 ## 快速开始
 
-### 1. 依赖
+当前版本使用 `000016_single_instance_baseline`。首次安装必须使用**新空 PostgreSQL 库**，并为新实例使用独立的 Redis、上传存储和凭据。不要对旧库执行新版迁移。
 
-Go 1.27+ · Node.js 22+ · PostgreSQL（推荐 19）· Redis 8
-
-### 2. 配置
+### Docker Compose
 
 ```bash
 cp .env.example .env
-# 编辑 .env：所有口令/密钥字段默认留空，必须自行填写
-#   AUTH_HASH_SECRET / ADMIN_PASSWORD / DATABASE_DSN 内密码 / REDIS_PASSWORD 等
+# 编辑 .env，填写三个数据库角色口令、初始管理员口令、HMAC/MFA 密钥、运维 token 和 Grafana 口令
 ```
-
-`configs/` 目录中的 YAML 为本地默认配置，**敏感字段一律为空占位，通过环境变量注入**。
-
-### 3. 启动
 
 ```bash
-# 后端（自动执行数据库迁移 + 种子）
-cd server && go run ./cmd/api -config ../configs/server.local.yaml
-
-# 前端（另开终端）
-cd frontend && npm install && npm run dev
-# 打开 http://localhost:8000 ，默认管理员见 .env（ADMIN_USERNAME / ADMIN_PASSWORD）
+docker compose --env-file .env --profile full up -d --build
 ```
 
-或使用 Docker Compose 一键启动：
+Compose 使用独立项目 `keel-single`。一次性迁移服务在 `keel_single` 新库完成迁移后，API 才用最小权限角色 `keel_app` 启动。访问 <http://localhost:18081>，使用配置的初始管理员口令登录（Compose 用户名为 `admin`）。
 
-```bash
-docker compose --env-file .env up -d
-```
+### 从源码运行
 
-### 4. AI 接入（点开「AI 集成」菜单查看）
+需要 Go 1.27+、Node.js 22+、PostgreSQL（推荐 19）和 Redis 8。先按[快速开始](https://dev-gale.github.io/keel/guide/getting-started/)准备隔离依赖和两个数据库角色。在仓库根目录先将 DDL 连接串仅注入 `make migrate-up`（`MIGRATION_DATABASE_DSN`），成功后再以最小权限 `DATABASE_DSN` 和运行所需的环境变量启动 `make dev-server`。API 不在启动时执行迁移。另开终端在 `frontend/` 执行 `npm ci` 和 `npm run dev`。
 
-```bash
-curl http://localhost:8080/llms.txt                # 项目索引
-curl -H "Authorization: Bearer $TOKEN" \
-     http://localhost:8080/api/v1/skills           # 官方操作技能
-# MCP：POST /mcp（JSON-RPC 2.0），示例见管理端「AI 集成 → MCP Server」页面
-```
+### AI 接入
+
+在实例入口访问 `/llms.txt` 查看公开索引；`/api/v1/skills` 需要 Bearer 授权和 payload v1 通道。`POST /mcp` 使用 JSON-RPC 2.0 和工具级授权，连接示例见管理端「AI 集成 → MCP Server」。
 
 ## 目录结构
 
@@ -93,7 +77,7 @@ docs/              设计文档（部署注意事项 / AI 集成 / 延迟基线�
 - [更新日志](CHANGELOG.md)：各版本变更与升级注意
 - [发布与分支工作流](docs/release-workflow.md)：分支模型、版本号、GitHub 快照同步
 - [部署注意事项](docs/deployment-notes.md)：环境变量总表、迁移说明、加密粘性路由、运维端点
-- [AI 集成设计](docs/ai-integration-plan.md)：llms.txt / Skills / MCP 的接口契约
+- [AI 集成指南](https://dev-gale.github.io/keel/guide/ai/)：llms.txt / Skills / MCP 的接入方式
 - [接口延迟基线](docs/latency-baseline.md)：20ms 目标与实测数据
 - 运行中实例自带 `/llms.txt` 索引，可直接交给 AI 阅读
 

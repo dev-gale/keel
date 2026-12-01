@@ -1,0 +1,109 @@
+# Keel OpenAPI fragment. Entry point: ../openapi.yaml
+paths:
+  /jobs:
+    get:
+      tags: [Jobs]
+      summary: 任务列表
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/ListPage"
+        - $ref: "./common.yaml#/components/parameters/ListPageSize"
+        - { name: name, in: query, description: 任务名称模糊匹配, schema: { type: string } }
+        - $ref: "./common.yaml#/components/parameters/ListStatus"
+      responses:
+        "200": { $ref: "#/components/responses/JobPage" }
+        "400": { $ref: "./common.yaml#/components/responses/InvalidArgument" }
+    post:
+      tags: [Jobs]
+      summary: 创建定时任务
+      requestBody:
+        $ref: "#/components/requestBodies/JobInput"
+      responses:
+        "201": { $ref: "./common.yaml#/components/responses/OK" }
+        "400": { $ref: "./common.yaml#/components/responses/InvalidArgument" }
+  /jobs/{id}:
+    parameters:
+      - $ref: "./common.yaml#/components/parameters/Id"
+    put:
+      tags: [Jobs]
+      summary: 更新定时任务
+      requestBody:
+        $ref: "#/components/requestBodies/JobInput"
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OKNoData" }
+        "400": { $ref: "./common.yaml#/components/responses/InvalidArgument" }
+        "404": { $ref: "./common.yaml#/components/responses/NotFound" }
+  /jobs/{id}/trigger:
+    parameters:
+      - $ref: "./common.yaml#/components/parameters/Id"
+    post:
+      tags: [Jobs]
+      summary: 手动执行任务
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, maxLength: 128 } }
+      responses:
+        "201": { $ref: "./common.yaml#/components/responses/OK" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+  /jobs/{id}/runs:
+    parameters:
+      - $ref: "./common.yaml#/components/parameters/Id"
+    get:
+      tags: [Jobs]
+      summary: 任务运行记录
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+components:
+  requestBodies:
+    JobInput:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, job_type, target_key, cron_expr]
+            properties:
+              name: { type: string, maxLength: 100 }
+              job_type: { type: string, enum: [go, http] }
+              target_key: { type: string, description: 目标必须通过服务端允许名单校验 }
+              params_json:
+                type: string
+                default: "{}"
+                description: 字段内容必须为合法 JSON，最多 4096 字节。省略或留空时使用空对象。
+              cron_expr:
+                type: string
+                description: 五字段 Cron 表达式或调度器支持的描述符（如 @daily）。
+              timeout_seconds: { type: integer, maximum: 3600, default: 60 }
+              status: { type: string, enum: [enabled, disabled], default: disabled }
+  responses:
+    JobPage:
+      description: 任务分页
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: { type: integer, example: 0 }
+              message: { type: string }
+              request_id: { type: string }
+              data:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/JobView" }
+                  total: { type: integer }
+                  page: { type: integer }
+                  page_size: { type: integer }
+  schemas:
+    JobView:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        job_type: { type: string, enum: [go, http] }
+        target_key: { type: string }
+        params_json: { type: string }
+        cron_expr: { type: string }
+        timeout_seconds: { type: integer }
+        status: { type: string, enum: [enabled, disabled] }
+        created_at: { type: string, example: '2026-01-01 00:00:00' }
+        next_run_at: { type: [string, "null"], example: '2026-01-01 03:00:00', description: 启用任务的下次预计执行时间 }

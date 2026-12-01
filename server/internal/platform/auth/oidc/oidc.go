@@ -248,7 +248,7 @@ func (s *Service) Callback(ctx context.Context, providerName, stateToken, code, 
 		return nil, err
 	}
 	var user model.User
-	if err := s.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", identity.UserID, identity.TenantID).First(&user).Error; err != nil {
+	if err := s.db.WithContext(ctx).First(&user, identity.UserID).Error; err != nil {
 		return nil, apperror.Forbidden("linked user is unavailable")
 	}
 	if user.Status != "enabled" {

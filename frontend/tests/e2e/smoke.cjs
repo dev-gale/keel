@@ -9,7 +9,6 @@ const { chromium } = require('playwright');
 const BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:8000';
 const USERNAME = process.env.E2E_USERNAME || 'admin';
 const PASSWORD = process.env.E2E_PASSWORD || '';
-const TENANT = process.env.E2E_TENANT || 'default';
 
 const results = [];
 function check(name, ok, detail) {
@@ -32,7 +31,8 @@ async function main() {
     check('未登录访问受保护页跳登录并携带 redirect', true, page.url());
     await page.getByText('企业级后台管理系统').waitFor({ state: 'visible', timeout: 20000 });
     check('登录页渲染', true);
-    check('登录页无租户编码输入', (await page.getByText('租户编码').count()) === 0);
+    check('登录页提供账号和密码输入', await page.getByPlaceholder('管理员账号').isVisible() &&
+      await page.getByPlaceholder('请输入密码').isVisible());
 
     const fontFamily = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
     check('官方字体生效', /AlibabaSans/i.test(fontFamily), fontFamily.slice(0, 60));
@@ -63,8 +63,6 @@ async function main() {
       .count();
     check('顶栏二级菜单图标渲染', subIcons >= 7, `期望>=7，实际 ${subIcons}`);
 
-    const navText = await page.locator('body').innerText();
-    check('菜单无租户相关入口', !navText.includes('租户套餐') && !navText.includes('租户列表'));
     check('无右侧设置按钮', (await page.locator('.ant-pro-setting-drawer-handle').count()) === 0);
 
     const layout = await page.evaluate(() => ({
@@ -106,6 +104,15 @@ async function main() {
     }));
     check('表格页无标题行', header.headingRows === 0, String(header.headingRows));
     check('面包屑保留', header.breadcrumbs > 0);
+
+    for (const slug of ['operations', 'logins', 'requests']) {
+      await page.goto(`${BASE}/system/logs/${slug}`, { waitUntil: 'domcontentloaded' });
+      await page.waitForURL((url) => url.pathname === '/system/logs', { timeout: 20000 });
+      check(`旧日志路由 ${slug} 重定向`, true);
+    }
+    await page.goto(`${BASE}/__e2e_unknown_route__`, { waitUntil: 'domcontentloaded' });
+    await page.getByText('抱歉，你访问的页面不存在。').waitFor({ state: 'visible', timeout: 20000 });
+    check('未注册的路径显示 404', true);
 
     check('无未捕获前端异常', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
   } finally {

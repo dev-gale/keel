@@ -18,8 +18,7 @@ var codePattern = regexp.MustCompile(`^[a-z][a-z0-9_:.-]{1,99}$`)
 
 // Actor carries the acting principal for auditing columns.
 type Actor struct {
-	UserID   int64
-	TenantID int64
+	UserID int64
 }
 
 // Service implements the role use cases.
@@ -38,17 +37,17 @@ func (s *Service) Options(ctx context.Context, actor Actor, query options.Query)
 	if err := query.Validate(); err != nil {
 		return nil, err
 	}
-	return s.repo.Options(ctx, actor.TenantID, query)
+	return s.repo.Options(ctx, query)
 }
 
 func (s *Service) List(ctx context.Context, actor Actor, keyword, status string, page, pageSize int) (RolePage, error) {
 	return s.repo.List(ctx, RoleFilter{
-		TenantID: actor.TenantID, Keyword: keyword, Status: status, Page: page, PageSize: pageSize,
+		Keyword: keyword, Status: status, Page: page, PageSize: pageSize,
 	})
 }
 
 func (s *Service) Get(ctx context.Context, actor Actor, id int64) (RoleDetail, error) {
-	return s.repo.Get(ctx, actor.TenantID, id)
+	return s.repo.Get(ctx, id)
 }
 
 func (s *Service) Create(ctx context.Context, actor Actor, input Input) (int64, error) {
@@ -71,28 +70,28 @@ func (s *Service) Create(ctx context.Context, actor Actor, input Input) (int64, 
 		return 0, err
 	}
 	entry := Role{
-		TenantID: actor.TenantID, Code: input.Code, Name: input.Name,
+		Code: input.Code, Name: input.Name,
 		DataScope: input.DataScope, Status: input.Status,
 		CreatedBy: actor.UserID, UpdatedBy: actor.UserID,
 	}
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		menuIDs, err := s.completeMenuIDs(ctx, actor.TenantID, input.MenuIDs)
+		menuIDs, err := s.completeMenuIDs(ctx, input.MenuIDs)
 		if err != nil {
 			return err
 		}
-		if err := s.repo.ValidateOrgs(ctx, actor.TenantID, input.OrgIDs); err != nil {
+		if err := s.repo.ValidateOrgs(ctx, input.OrgIDs); err != nil {
 			return err
 		}
 		if err := s.repo.Create(ctx, &entry); err != nil {
 			return err
 		}
-		if err := s.repo.ReplaceMenus(ctx, actor.TenantID, entry.ID, menuIDs); err != nil {
+		if err := s.repo.ReplaceMenus(ctx, entry.ID, menuIDs); err != nil {
 			return err
 		}
-		if err := s.repo.ReplaceOrgs(ctx, actor.TenantID, entry.ID, input.OrgIDs); err != nil {
+		if err := s.repo.ReplaceOrgs(ctx, entry.ID, input.OrgIDs); err != nil {
 			return err
 		}
-		return s.policy.EnqueueReload(ctx, actor.TenantID)
+		return s.policy.EnqueueReload(ctx)
 	})
 	if err != nil {
 		return 0, database.DBError(err)
@@ -104,7 +103,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id int64, input Input
 	if err := input.Normalize(); err != nil {
 		return err
 	}
-	current, err := s.repo.Get(ctx, actor.TenantID, id)
+	current, err := s.repo.Get(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -134,16 +133,16 @@ func (s *Service) Update(ctx context.Context, actor Actor, id int64, input Input
 		Status: input.Status, UpdatedBy: actor.UserID,
 	}
 	if err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		if err := s.repo.ValidateOrgs(ctx, actor.TenantID, input.OrgIDs); err != nil {
+		if err := s.repo.ValidateOrgs(ctx, input.OrgIDs); err != nil {
 			return err
 		}
-		if err := s.repo.Update(ctx, actor.TenantID, id, changes); err != nil {
+		if err := s.repo.Update(ctx, id, changes); err != nil {
 			return err
 		}
-		if err := s.repo.ReplaceOrgs(ctx, actor.TenantID, id, input.OrgIDs); err != nil {
+		if err := s.repo.ReplaceOrgs(ctx, id, input.OrgIDs); err != nil {
 			return err
 		}
-		return s.revokeRoleUsers(ctx, actor.TenantID, id)
+		return s.revokeRoleUsers(ctx, id)
 	}); err != nil {
 		return database.DBError(err)
 	}
@@ -155,45 +154,45 @@ func (s *Service) SetStatus(ctx context.Context, actor Actor, id int64, input St
 		return err
 	}
 	return database.DBError(s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		current, err := s.repo.Get(ctx, actor.TenantID, id)
+		current, err := s.repo.Get(ctx, id)
 		if err != nil {
 			return err
 		}
 		if current.Code == SuperAdminCode && input.Status == validate.StatusDisabled {
 			return apperror.Invalid("the super administrator role cannot be disabled")
 		}
-		if err := s.repo.SetStatus(ctx, actor.TenantID, id, input.Status, actor.UserID); err != nil {
+		if err := s.repo.SetStatus(ctx, id, input.Status, actor.UserID); err != nil {
 			return err
 		}
-		return s.revokeRoleUsers(ctx, actor.TenantID, id)
+		return s.revokeRoleUsers(ctx, id)
 	}))
 }
 
 func (s *Service) AssignMenus(ctx context.Context, actor Actor, id int64, input MenuIDsInput) error {
 	return database.DBError(s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		if _, err := s.repo.Get(ctx, actor.TenantID, id); err != nil {
+		if _, err := s.repo.Get(ctx, id); err != nil {
 			return err
 		}
-		menuIDs, err := s.completeMenuIDs(ctx, actor.TenantID, input.MenuIDs)
+		menuIDs, err := s.completeMenuIDs(ctx, input.MenuIDs)
 		if err != nil {
 			return err
 		}
-		if err := s.repo.ReplaceMenus(ctx, actor.TenantID, id, menuIDs); err != nil {
+		if err := s.repo.ReplaceMenus(ctx, id, menuIDs); err != nil {
 			return err
 		}
-		return s.revokeRoleUsers(ctx, actor.TenantID, id)
+		return s.revokeRoleUsers(ctx, id)
 	}))
 }
 
 func (s *Service) Delete(ctx context.Context, actor Actor, id int64) error {
-	current, err := s.repo.Get(ctx, actor.TenantID, id)
+	current, err := s.repo.Get(ctx, id)
 	if err != nil {
 		return err
 	}
 	if current.Code == SuperAdminCode {
 		return apperror.Invalid("the super administrator role cannot be deleted")
 	}
-	assigned, err := s.repo.CountUsers(ctx, actor.TenantID, id)
+	assigned, err := s.repo.CountUsers(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -201,21 +200,21 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id int64) error {
 		return apperror.Conflict("remove the role from its users before deleting it")
 	}
 	if err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		if err := s.repo.DeleteMenus(ctx, actor.TenantID, id); err != nil {
+		if err := s.repo.DeleteMenus(ctx, id); err != nil {
 			return err
 		}
-		if err := s.repo.Delete(ctx, actor.TenantID, id); err != nil {
+		if err := s.repo.Delete(ctx, id); err != nil {
 			return err
 		}
-		return s.policy.EnqueueReload(ctx, actor.TenantID)
+		return s.policy.EnqueueReload(ctx)
 	}); err != nil {
 		return database.DBError(err)
 	}
 	return nil
 }
 
-func (s *Service) revokeRoleUsers(ctx context.Context, tenantID, roleID int64) error {
-	userIDs, err := s.repo.UserIDs(ctx, tenantID, roleID)
+func (s *Service) revokeRoleUsers(ctx context.Context, roleID int64) error {
+	userIDs, err := s.repo.UserIDs(ctx, roleID)
 	if err != nil {
 		return err
 	}
@@ -224,14 +223,14 @@ func (s *Service) revokeRoleUsers(ctx context.Context, tenantID, roleID int64) e
 			return err
 		}
 	}
-	return s.policy.EnqueueReload(ctx, tenantID)
+	return s.policy.EnqueueReload(ctx)
 }
 
-func (s *Service) completeMenuIDs(ctx context.Context, tenantID int64, ids []int64) ([]int64, error) {
+func (s *Service) completeMenuIDs(ctx context.Context, ids []int64) ([]int64, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	parents, err := s.repo.MenuParents(ctx, tenantID)
+	parents, err := s.repo.MenuParents(ctx)
 	if err != nil {
 		return nil, err
 	}

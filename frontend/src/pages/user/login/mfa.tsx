@@ -9,19 +9,13 @@ import { Footer } from '@/components';
 import RecoveryCodesModal from '@/components/RecoveryCodesModal';
 import type { InitialState } from '@/services/access';
 import { firstMenuPath } from '@/services/menu';
-import { apiRequest, setAccessToken } from '@/services/request';
-import type { MFASetup } from '@/services/types';
+import { confirmLoginMFA, setupLoginMFA, verifyLoginMFA, type MFASetup } from '@/services/auth';
+import { setAccessToken } from '@/services/request';
 import { takeRedirect } from '@/utils/redirect';
 
 interface Challenge {
   type?: 'verify' | 'enroll';
   token?: string;
-}
-
-interface MFAEnrollResult {
-  access_token?: string;
-  profile?: InitialState['profile'];
-  recovery_codes?: string[];
 }
 
 const useStyles = createStyles(() => ({
@@ -71,12 +65,7 @@ export default function MFAPage() {
         return;
       }
       setSetupLoading(true);
-      apiRequest<MFASetup>('/auth/mfa/enroll/setup', {
-        method: 'POST',
-        skipAuth: true,
-        skipRefresh: true,
-        body: { challenge_token: parsed.token },
-      })
+      setupLoginMFA(parsed.token)
         .then(setSetup)
         .catch(() => {
           message.error('绑定会话已失效，请重新登录');
@@ -98,16 +87,10 @@ export default function MFAPage() {
     }
   }, [state?.profile]);
 
-  const finish = async (payload: Record<string, string>) => {
+  const finish = async (code: string) => {
     setError('');
     try {
-      const path = useRecovery ? '/auth/mfa/recovery' : '/auth/mfa/verify';
-      const result = await apiRequest<{ access_token?: string; profile?: InitialState['profile'] }>(path, {
-        method: 'POST',
-        skipAuth: true,
-        skipRefresh: true,
-        body: { ...payload, challenge_token: challenge.token },
-      });
+      const result = await verifyLoginMFA(challenge.token, code, useRecovery);
       if (!result.profile) {
         setError('服务端未返回用户信息');
         return false;
@@ -125,12 +108,7 @@ export default function MFAPage() {
   const enroll = async (code: string) => {
     setError('');
     try {
-      const result = await apiRequest<MFAEnrollResult>('/auth/mfa/enroll/confirm', {
-        method: 'POST',
-        skipAuth: true,
-        skipRefresh: true,
-        body: { challenge_token: challenge.token, code },
-      });
+      const result = await confirmLoginMFA(challenge.token, code);
       if (!result.profile) {
         setError('服务端未返回用户信息');
         return false;
@@ -162,7 +140,7 @@ export default function MFAPage() {
           title="双因素验证"
           subTitle={isEnroll ? '首次登录需要绑定验证器' : '请输入验证器中的 6 位动态码'}
           onFinish={async (values) =>
-            isEnroll ? enroll(String(values.code ?? '')) : finish({ code: String(values.code ?? '') })
+            isEnroll ? enroll(String(values.code ?? '')) : finish(String(values.code ?? ''))
           }
         >
           {error ? <Alert style={{ marginBottom: 24 }} title={error} type="error" showIcon /> : null}

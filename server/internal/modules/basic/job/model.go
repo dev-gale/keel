@@ -4,8 +4,8 @@ import "time"
 
 // Task is the scheduled job aggregate root.
 type Task struct {
-	ID             int64
-	TenantID       int64
+	ID int64
+
 	Name           string
 	JobType        string
 	TargetKey      string
@@ -22,8 +22,8 @@ type Task struct {
 
 // Run records one execution of a task.
 type Run struct {
-	ID           int64
-	TenantID     int64
+	ID int64
+
 	JobID        int64
 	JobName      string
 	TriggerType  string
@@ -39,9 +39,9 @@ type Run struct {
 
 // Filter narrows the task listing query.
 type Filter struct {
-	Name               string
-	Status             string
-	TenantID           int64
+	Name   string
+	Status string
+
 	Page               int
 	PageSize           int
 	RestrictUserColumn string
@@ -63,7 +63,6 @@ type RunPage struct {
 
 // RunFilter narrows the run listing query.
 type RunFilter struct {
-	TenantID int64
 	JobID    int64
 	Page     int
 	PageSize int

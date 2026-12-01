@@ -79,20 +79,20 @@ for _, row := range policies {
 // server/internal/platform/authz/service.go（build）
 var userRoles []userRoleRow
 var policies []policyRow
-if err := s.db.WithContext(database.WithControl(ctx)).Transaction(func(tx *gorm.DB) error {
+if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 	if err := tx.Table("sys_user_roles ur").
 		Select("ur.user_id, ur.role_id").
-		Joins("JOIN sys_roles r ON r.id = ur.role_id AND r.tenant_id = ur.tenant_id").
+		Joins("JOIN sys_roles r ON r.id = ur.role_id").
 		Where("r.status = 'enabled' AND r.deleted_at IS NULL").
 		Scan(&userRoles).Error; err != nil {
 		return err
 	}
 	return tx.Table("sys_role_menus rm").
 		Select("rm.role_id, a.path, a.method").
-		Joins("JOIN sys_roles r ON r.id = rm.role_id AND r.tenant_id = rm.tenant_id").
-		Joins("JOIN sys_menus mn ON mn.id = rm.menu_id AND mn.tenant_id = rm.tenant_id").
-		Joins("JOIN sys_menu_apis ma ON ma.menu_id = mn.id AND ma.tenant_id = mn.tenant_id").
-		Joins("JOIN sys_apis a ON a.id = ma.api_id AND a.tenant_id = ma.tenant_id").
+		Joins("JOIN sys_roles r ON r.id = rm.role_id").
+		Joins("JOIN sys_menus mn ON mn.id = rm.menu_id").
+		Joins("JOIN sys_menu_apis ma ON ma.menu_id = mn.id").
+		Joins("JOIN sys_apis a ON a.id = ma.api_id").
 		Where("r.status = 'enabled' AND r.deleted_at IS NULL AND mn.status = 'enabled' AND mn.deleted_at IS NULL AND a.status = 'enabled' AND a.deleted_at IS NULL").
 		Scan(&policies).Error
 }, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}); err != nil {
@@ -104,8 +104,7 @@ if err := s.db.WithContext(database.WithControl(ctx)).Transaction(func(tx *gorm.
 
 - **`RepeatableRead`**：两张查询必须看到同一个快照，否则可能加载出"用户有角色但策略缺失"的中间态
 - **`ReadOnly`**：策略构建永远不该写库
-- **`database.WithControl(ctx)`**：策略是进程级快照，必须用控制连接（不受租户 RLS 限制）
-  读取全量，否则只能看到当前租户的策略
+- **普通运行连接**：从当前实例的业务表读取完整策略；加载策略不需要迁移账号或 DDL 权限
 - **`status = 'enabled' AND deleted_at IS NULL`**：四条链路上任何一环被禁用，授权即消失。
   禁用角色不用清 `sys_role_menus`，禁用菜单不用清 `sys_menu_apis`
 
@@ -157,12 +156,12 @@ func (s *Service) Start(ctx context.Context) error {
 
 ```go
 // authz/service.go
-func (s *Service) EnqueueReload(ctx context.Context, tenantID int64) error {
+func (s *Service) EnqueueReload(ctx context.Context) error {
 	if _, ok := uow.Tx(ctx); !ok {
 		return uow.ErrNoTransaction
 	}
 	if err := outbox.NewRepository(s.db).Enqueue(ctx, outbox.Event{
-		TenantID: tenantID, Kind: outbox.AuthzReload, Payload: []byte("{}"),
+		Kind: outbox.AuthzReload, Payload: []byte("{}"),
 	}); err != nil {
 		return err
 	}
@@ -248,8 +247,8 @@ for {
 ```go
 // authz/service.go
 type decisionKey struct {
-	tenantID, userID int64
-	method, route    string
+	userID        int64
+	method, route string
 }
 
 type policySnapshot struct {
@@ -290,7 +289,7 @@ func (s *policySnapshot) decide(key decisionKey, metrics *observability.Metrics)
 - **缓存挂在快照上，不挂在 Service 上**。策略一换，整个快照（含缓存）被丢弃，
   不会出现"策略更新了但缓存还是旧的"
 - **上限 50,000 条**。达到上限后不再写入，退化为每次都 `Enforce`。
-  这防止一个有大量用户的租户把内存吃光
+  使成员数或路由数增长时的缓存占用仍有上限
 - **缓存 `false` 也要存**。拒绝结果同样值得缓存，否则攻击者可以反复请求未授权路由触发 `Enforce`
 
 `authz_cache_total{result="hit|miss"}` 与 `authz_enforce_duration_seconds`
@@ -342,7 +341,7 @@ func (s *Service) Middleware() gin.HandlerFunc {
 用 `c.FullPath()` 而不是 `c.Request.URL.Path`：前者是路由模板（`/api/v1/users/:id`），
 后者是实际路径（`/api/v1/users/42`）。策略里存的是模板，必须用模板来匹配。
 
-挂载位置在 `app/app.go`：
+业务分组的挂载位置在 `app/router.go`：
 
 ```go
 protected := api.Group("")
@@ -377,15 +376,14 @@ if snapshot == nil {
 
 ## 与前端的关系
 
-前端不做权限判断。`/api/v1/auth/me` 返回的 `profile` 里包含：
+`/api/v1/auth/me` 的用户 profile 包含下列字段；前端用它们决定导航、路由与按钮的可见性：
 
 ```json
 {
   "user": { "id": 1, "username": "admin", "nickname": "超级管理员" },
   "roles": ["super_admin"],
   "permissions": ["system:user:create", "system:user:update"],
-  "menus": [ { "code": "dashboard", "path": "/dashboard", ... } ],
-  "features": { "tenant_enabled": true }
+  "menus": [ { "code": "dashboard", "path": "/dashboard" } ]
 }
 ```
 
@@ -393,8 +391,22 @@ if snapshot == nil {
 决定按钮是否显示。两者都是后端根据 `sys_role_menus` 算出来的，
 前端只做展示。这样即使有人改了前端代码强行显示按钮，接口仍然返回 403。
 
+## 组织数据范围
+
+Casbin 决定「能否调用接口」，`platform/datascope` 决定「接口能访问哪些数据」。有菜单或 API 权限不代表可以读写整张表；用户、组织、日志等接口在各自的查询或写操作中应用数据范围。
+
+| `data_scope` | 可访问数据 |
+| --- | --- |
+| `all` | 当前实例内的全部相关记录，仍须通过接口授权和业务校验 |
+| `self` | 本人；只有组织条件的查询不会因此获得组织访问权 |
+| `org` | 当前用户所属组织 |
+| `org_children` | 所属组织及其组织树中的后代 |
+| `custom_org` | 角色上显式授权的组织（`sys_role_orgs`），不会仅凭父组织自动扩大到全部下级 |
+
+多个启用角色的范围取并集；`all` 覆盖其他范围。没有匹配的本人或组织条件时，不把空范围当作全量。文件接口另按文件所有权等资源规则校验。用非 `super_admin` 角色分别测试可见记录、越范围读写和空范围；超管由角色而不是固定用户或角色 ID 决定。
+
 ## 相关页面
 
 - 认证与会话如何提供 principal：[认证：为什么不用 JWT](/keel/guide/auth/)
-- 新增模块时怎么配授权：`/keel/guide/add-module/` 的第 9 步
+- 新增模块时怎么配授权：[接入管理端与角色授权](/keel/guide/add-module/#4-接入管理端与角色授权)
 - 授权变更如何被审计：[统一审计日志](/keel/guide/audit/)

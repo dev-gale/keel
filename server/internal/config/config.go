@@ -32,17 +32,12 @@ type AppConfig struct {
 }
 
 type DatabaseConfig struct {
-	DSN                string   `yaml:"dsn"`
-	RuntimeDSN         string   `yaml:"runtime_dsn"`
-	MaxOpenConns       int      `yaml:"max_open_conns"`
-	MaxIdleConns       int      `yaml:"max_idle_conns"`
-	ConnMaxLifetime    Duration `yaml:"conn_max_lifetime"`
-	ConnMaxIdleTime    Duration `yaml:"conn_max_idle_time"`
-	TenantMaxOpenConns int      `yaml:"tenant_max_open_conns"`
-	TenantMaxIdleConns *int     `yaml:"tenant_max_idle_conns"`
-	TenantConnBudget   int      `yaml:"tenant_conn_budget"`
-	TenantColdConnects int      `yaml:"tenant_cold_connects"`
-	LogLevel           string   `yaml:"log_level"`
+	DSN             string   `yaml:"dsn"`
+	MaxOpenConns    int      `yaml:"max_open_conns"`
+	MaxIdleConns    int      `yaml:"max_idle_conns"`
+	ConnMaxLifetime Duration `yaml:"conn_max_lifetime"`
+	ConnMaxIdleTime Duration `yaml:"conn_max_idle_time"`
+	LogLevel        string   `yaml:"log_level"`
 }
 
 type RedisConfig struct {
@@ -96,10 +91,6 @@ type AuthConfig struct {
 type AdminConfig struct {
 	Username string `yaml:"username"`
 	Password string `yaml:"password"`
-}
-
-type Features struct {
-	TenantEnabled bool `yaml:"tenant_enabled"`
 }
 
 type QiniuConfig struct {
@@ -171,7 +162,6 @@ type Config struct {
 	Redis         RedisConfig         `yaml:"redis"`
 	Auth          AuthConfig          `yaml:"auth"`
 	Admin         AdminConfig         `yaml:"admin"`
-	Features      Features            `yaml:"features"`
 	Storage       StorageConfig       `yaml:"storage"`
 	Jobs          JobsConfig          `yaml:"jobs"`
 	Scanning      ScanningConfig      `yaml:"scanning"`
@@ -207,7 +197,6 @@ func applyEnv(cfg *Config) {
 	set("APP_ENV", &cfg.App.Env)
 	set("HTTP_ADDR", &cfg.App.HTTPAddr)
 	set("DATABASE_DSN", &cfg.Database.DSN)
-	set("RUNTIME_DATABASE_DSN", &cfg.Database.RuntimeDSN)
 	set("DATABASE_LOG_LEVEL", &cfg.Database.LogLevel)
 	set("REDIS_ADDR", &cfg.Redis.Addr)
 	set("REDIS_PASSWORD", &cfg.Redis.Password)
@@ -382,9 +371,7 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("database.dsn is required")
 	}
 	d := c.Database
-	if d.MaxOpenConns < 0 || d.MaxIdleConns < 0 || d.TenantMaxOpenConns < 0 ||
-		d.TenantConnBudget < 0 || d.TenantColdConnects < 0 ||
-		(d.TenantMaxIdleConns != nil && *d.TenantMaxIdleConns < 0) ||
+	if d.MaxOpenConns < 0 || d.MaxIdleConns < 0 ||
 		d.ConnMaxLifetime.Duration < 0 || d.ConnMaxIdleTime.Duration < 0 {
 		return fmt.Errorf("database pool settings must be non-negative")
 	}
@@ -393,9 +380,6 @@ func (c *Config) Validate() error {
 	}
 	if c.Redis.Addr == "" {
 		return fmt.Errorf("redis.addr is required")
-	}
-	if c.Features.TenantEnabled && c.App.Env == "production" && c.Database.RuntimeDSN == "" {
-		return fmt.Errorf("database.runtime_dsn is required for multi-tenant production")
 	}
 	if len(c.Auth.HashSecret) < 32 {
 		return fmt.Errorf("auth.hash_secret must contain at least 32 characters")

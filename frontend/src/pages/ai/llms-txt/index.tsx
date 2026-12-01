@@ -1,6 +1,7 @@
 import { CopyOutlined } from '@ant-design/icons';
 import { Alert, App, Button, Card, Tag, Typography } from 'antd';
 import { useEffect, useState } from 'react';
+import { getLLMsTxt } from '@/services/ai/llms-txt';
 import { REQUEST_TIMEOUT_MS } from '@/services/request';
 import { errorMessage } from '@/utils/error';
 import { AIPage } from '../shared';
@@ -31,13 +32,7 @@ export default function LLMsTxt() {
     const controller = new AbortController();
     let active = true;
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    fetch('/llms.txt', { credentials: 'omit', signal: controller.signal })
-      .then((response) => {
-        if (!response.ok || !response.headers.get('Content-Type')?.startsWith('text/plain')) {
-          throw new Error(`无法读取 llms.txt（HTTP ${response.status}）`);
-        }
-        return response.text();
-      })
+    getLLMsTxt(controller.signal)
       .then((text) => { if (active) setContent(text); })
       .catch((cause: unknown) => {
         if (active) setError(controller.signal.aborted ? '请求超时，请稍后重试' : errorMessage(cause));

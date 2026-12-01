@@ -4,8 +4,8 @@ import "time"
 
 // Org is one node of the organization tree aggregate.
 type Org struct {
-	ID        int64
-	TenantID  int64
+	ID int64
+
 	ParentID  *int64
 	Name      string
 	Code      string

@@ -85,7 +85,7 @@ description: 查询、查看与禁用后台用户，包含登录、请求加密�
 
 ### backup-ops
 
-备份与恢复演练。三个步骤对应 `scripts/` 下的三个脚本：`make backup` 生成 `.dump` + `.sha256` + `.meta.json`；`make verify-restore FILE=...` 在临时库验证（检查 `migration_dirty`、迁移版本与关键表计数）；`make restore FILE=...` 才是真实覆盖恢复，需交互确认。
+备份与恢复演练。三个步骤对应 `scripts/` 下的三个脚本：`make backup` 生成 `.dump` + `.sha256` + `.meta.json`；`make verify-restore FILE=...` 在临时库验证（检查 `migration_dirty`、迁移版本与关键表计数）；`make restore FILE=...` 将当前基线归档恢复到另一个预先配置角色、尚未迁移的空库，需交互确认。
 
 技能里特别强调：数据库备份只含文件元数据，实际上传对象要按存储后端单独备份。
 
@@ -137,7 +137,7 @@ GET /api/v1/dicts/user_status
 
 ```bash
 curl -sS -H "Authorization: Bearer $TOKEN" https://<your-host>/api/v1/skills \
-  -H "X-Payload: v1.<key_id>.<seq>"
+  -H "X-Payload: v1.<key_id>.<seq>.<tag>"
 ```
 
 新技能无需改代码，也无需新增 `sys_apis` 行（两个端点已存在），重启后自动出现在列表与 `llms.txt` 中。

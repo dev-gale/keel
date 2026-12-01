@@ -2,9 +2,7 @@ package session
 
 import (
 	"sort"
-	"strings"
 
-	"keel/server/internal/config"
 	model "keel/server/internal/persistence"
 )
 
@@ -57,13 +55,10 @@ func sortNodes(nodes []*MenuNode) {
 }
 
 // ProfileFrom projects a user, its role codes and its granted menus.
-func ProfileFrom(user model.User, roles []string, menus []model.Menu, features config.Features) Profile {
+func ProfileFrom(user model.User, roles []string, menus []model.Menu) Profile {
 	perms := make(map[string]struct{})
 	nav := make([]model.Menu, 0, len(menus))
 	for _, menu := range menus {
-		if !features.TenantEnabled && strings.HasPrefix(menu.Code, "system_tenant") {
-			continue
-		}
 		if menu.PermCode != "" {
 			perms[menu.PermCode] = struct{}{}
 		}
@@ -82,6 +77,5 @@ func ProfileFrom(user model.User, roles []string, menus []model.Menu, features c
 			Phone: user.Phone, Avatar: user.Avatar, OrgID: user.OrgID, Status: user.Status,
 		},
 		Roles: roleCodes(roles), Permissions: permissions, Menus: BuildMenuTree(nav),
-		Features: map[string]any{"tenant": features.TenantEnabled},
 	}
 }

@@ -13,7 +13,6 @@ import (
 	"gorm.io/gorm"
 
 	model "keel/server/internal/persistence"
-	"keel/server/internal/platform/database"
 	"keel/server/internal/shared/apperror"
 )
 
@@ -27,7 +26,6 @@ func sessionIndex(id int64) string {
 	return fmt.Sprintf("%s%d%s", sessionIndexPrefix, id, sessionIndexSuffix)
 }
 func userVersionKey(id int64) string    { return "sv:user:" + strconv.FormatInt(id, 10) }
-func tenantVersionKey(id int64) string  { return "sv:tenant:" + strconv.FormatInt(id, 10) }
 func sessionVersionKey(id int64) string { return "sv:session:" + strconv.FormatInt(id, 10) }
 
 // Redis scripts do not roll back on command errors. SADD can fail on a key
@@ -92,10 +90,10 @@ func (s *Service) newAccessToken(sess model.AuthSession, profile Profile, roles 
 		expires = sess.AbsoluteExpiresAt
 	}
 	return accessToken{raw, AccessTokenInfo{
-		UserID: sess.UserID, TenantID: sess.TenantID, SessionID: sess.ID,
-		UserSV: sess.UserSV, TenantSV: sess.TenantSV,
+		UserID: sess.UserID, SessionID: sess.ID,
+		UserSV:   sess.UserSV,
 		Username: profile.User.Username, Nickname: profile.User.Nickname, Roles: roles, IsSuper: super,
-		PlatformSession: sess.PlatformSession, ExpiresAt: expires,
+		ExpiresAt: expires,
 	}}, err
 }
 
@@ -116,7 +114,7 @@ func (s *Service) publish(ctx context.Context, access accessToken) (bool, error)
 		return false, err
 	}
 	// An interrupted publication remains visible to the database reconciler.
-	updated := s.db.WithContext(database.WithControl(ctx)).Model(&model.AuthSession{}).
+	updated := s.db.WithContext(ctx).Model(&model.AuthSession{}).
 		Where("id = ? AND revoked_at IS NULL", access.info.SessionID).UpdateColumn("access_pending_at", nil)
 	return updated.RowsAffected != 0, updated.Error
 }
@@ -162,10 +160,10 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (AccessTokenInfo
 		return empty, ErrTokenExpired
 	}
 
-	// The opaque access record supplies the IDs. Fetch all three versions in
+	// The opaque access record supplies the IDs. Fetch both versions in
 	// the second round trip, including the session-level revocation marker.
-	keys := []string{userVersionKey(info.UserID), tenantVersionKey(info.TenantID), sessionVersionKey(info.SessionID)}
-	expected := []int64{info.UserSV, info.TenantSV, 0}
+	keys := []string{userVersionKey(info.UserID), sessionVersionKey(info.SessionID)}
+	expected := []int64{info.UserSV, 0}
 	cached, err := s.redis.MGet(ctx, keys...).Result()
 	if err != nil {
 		return empty, authUnavailable(err)
@@ -201,19 +199,15 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (AccessTokenInfo
 }
 
 func (s *Service) readVersion(ctx context.Context, dimension int, info AccessTokenInfo) (int64, error) {
-	db := s.db.WithContext(database.WithControl(ctx))
+	db := s.db.WithContext(ctx)
 	switch dimension {
 	case 0:
 		var user model.User
 		err := db.Select("security_version").Where("id = ? AND status = 'enabled'", info.UserID).First(&user).Error
 		return user.SecurityVersion, err
-	case 1:
-		var tenant model.Tenant
-		err := db.Select("security_version").Where("id = ? AND status = 'enabled' AND (expires_at IS NULL OR expires_at > now())", info.TenantID).First(&tenant).Error
-		return tenant.SecurityVersion, err
 	default:
 		var sess model.AuthSession
-		err := db.Select("revoked_at").Where("id = ? AND user_id = ? AND tenant_id = ? AND absolute_expires_at > now()", info.SessionID, info.UserID, info.TenantID).First(&sess).Error
+		err := db.Select("revoked_at").Where("id = ? AND user_id = ? AND absolute_expires_at > now()", info.SessionID, info.UserID).First(&sess).Error
 		if sess.RevokedAt != nil {
 			return 1, err
 		}
@@ -228,7 +222,6 @@ func authUnavailable(err error) error {
 // Reconcile scans session indexes left behind by interrupted publication or
 // delivery, including indexes created by older deployments.
 func (s *Service) Reconcile(ctx context.Context) error {
-	ctx = database.WithControl(ctx)
 	if err := s.reconcilePublications(ctx); err != nil {
 		return err
 	}

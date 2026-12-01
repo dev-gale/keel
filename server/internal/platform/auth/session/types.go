@@ -4,17 +4,14 @@ import "time"
 
 // AccessTokenInfo is the payload cached in Redis for one issued access token.
 type AccessTokenInfo struct {
-	UserID          int64     `json:"user_id"`
-	TenantID        int64     `json:"tenant_id"`
-	SessionID       int64     `json:"session_id"`
-	UserSV          int64     `json:"user_sv"`
-	TenantSV        int64     `json:"tenant_sv"`
-	Username        string    `json:"username"`
-	Nickname        string    `json:"nickname"`
-	Roles           []string  `json:"roles"`
-	IsSuper         bool      `json:"is_super"`
-	PlatformSession bool      `json:"platform_session"`
-	ExpiresAt       time.Time `json:"expires_at"`
+	UserID    int64     `json:"user_id"`
+	SessionID int64     `json:"session_id"`
+	UserSV    int64     `json:"user_sv"`
+	Username  string    `json:"username"`
+	Nickname  string    `json:"nickname"`
+	Roles     []string  `json:"roles"`
+	IsSuper   bool      `json:"is_super"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 type RevokeResult struct {
@@ -50,11 +47,10 @@ type MenuNode struct {
 
 // Profile is the effective identity, permission and menu snapshot.
 type Profile struct {
-	User        UserView       `json:"user"`
-	Roles       []string       `json:"roles"`
-	Permissions []string       `json:"permissions"`
-	Menus       []MenuNode     `json:"menus"`
-	Features    map[string]any `json:"features"`
+	User        UserView   `json:"user"`
+	Roles       []string   `json:"roles"`
+	Permissions []string   `json:"permissions"`
+	Menus       []MenuNode `json:"menus"`
 }
 
 // LoginResult is the outcome of every authentication path.

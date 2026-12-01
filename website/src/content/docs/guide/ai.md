@@ -120,7 +120,7 @@ return tool.call(ctx, input.Arguments)
 
 - 角色没被授予「用户管理」菜单 → `list_users` 返回权限错误
 - 数据范围（`all` / `org` / `org_children` / `self`）同样生效
-- 租户隔离同样生效：MCP 请求带的是同一个 Access Token，租户取自 principal
+- 组织数据范围同样生效：MCP 使用同一个 Access Token，查询用户和审计日志时按该用户的角色范围过滤，不因工具调用扩大可见范围
 
 **Agent 不会因为"是 AI"获得任何额外权限。** 反过来也有用：给 AI 单独建一个低权限账号，只授查询类菜单，短 TTL 令牌，人与 Agent 的审计都落在 `sys_logs`。
 
@@ -139,7 +139,7 @@ return tool.call(ctx, input.Arguments)
 | 风险 | 处理方式 |
 | --- | --- |
 | Agent 越权 | 复用 RBAC 与数据范围，无旁路 |
-| 跨租户读取 | PostgreSQL RLS 强制，与人类用户一致 |
+| 越范围读取用户或日志 | 复用 REST 所用的数据范围与查询服务 |
 | 提示注入诱导写操作 | 工具集只读，没有写入口 |
 | 令牌泄露 | 专用低权限账号 + 短 TTL，会话可随时撤销 |
 | 端点滥用 | `/mcp` 要求 Bearer；`Origin` 若存在必须单值且命中 `CORS_ALLOWED_ORIGINS`，否则 403 |

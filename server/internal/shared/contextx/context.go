@@ -8,14 +8,12 @@ type requestIDKey struct{}
 type principalKey struct{}
 
 type Principal struct {
-	UserID          int64    `json:"user_id"`
-	TenantID        int64    `json:"tenant_id"`
-	SessionID       int64    `json:"session_id"`
-	Username        string   `json:"username"`
-	Nickname        string   `json:"nickname"`
-	Roles           []string `json:"roles"`
-	IsSuper         bool     `json:"is_super"`
-	PlatformSession bool     `json:"platform_session"`
+	UserID    int64    `json:"user_id"`
+	SessionID int64    `json:"session_id"`
+	Username  string   `json:"username"`
+	Nickname  string   `json:"nickname"`
+	Roles     []string `json:"roles"`
+	IsSuper   bool     `json:"is_super"`
 }
 
 func WithRequestID(ctx context.Context, id string) context.Context {

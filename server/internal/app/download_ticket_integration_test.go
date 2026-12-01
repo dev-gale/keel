@@ -69,7 +69,7 @@ func TestX2DownloadRoutes(t *testing.T) {
 }
 
 func TestX2DownloadTicketIntegration(t *testing.T) {
-	f := setupX1(t, true)
+	f := setupX1(t)
 	const content = "download ticket integration"
 	store, err := storage.NewManager(config.StorageConfig{DefaultProvider: "local", LocalRoot: t.TempDir()})
 	if err != nil {
@@ -85,7 +85,7 @@ func TestX2DownloadTicketIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		record := filemodule.Record{
-			TenantID: f.tenant.ID, UploaderID: f.user.ID, Status: "active", ScanStatus: scanStatus,
+			UploaderID: f.user.ID, Status: "active", ScanStatus: scanStatus,
 			Provider: provider.Name(), Bucket: provider.Bucket(), ObjectKey: key, OriginalName: "x2.txt",
 			MIME: "text/plain", Extension: "txt", SizeBytes: int64(len(content)), SHA256: "integration",
 			FileType: "document", Source: "user_upload",
@@ -157,17 +157,19 @@ func TestX2DownloadTicketIntegration(t *testing.T) {
 	issue(clean, login.AccessToken, http.StatusForbidden)
 	role := model.Role{Code: "x2_downloader", Name: "Downloader", Status: "enabled", DataScope: "self"}
 	menu := model.Menu{Code: "x2_files", Name: "X2 Files", Type: "menu", Status: "enabled"}
-	entry := model.API{Method: http.MethodPost, Path: issueDownloadRoute, Name: "Issue download ticket", Status: "enabled"}
-	role.TenantID, menu.TenantID, entry.TenantID = f.tenant.ID, f.tenant.ID, f.tenant.ID
-	for _, row := range []any{&role, &menu, &entry} {
+	var entry model.API
+	if err := f.db.Where("method = ? AND path = ?", http.MethodPost, issueDownloadRoute).First(&entry).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []any{&role, &menu} {
 		if err := f.db.Create(row).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, row := range []any{
-		&model.UserRole{TenantID: f.tenant.ID, UserID: f.user.ID, RoleID: role.ID},
-		&model.RoleMenu{TenantID: f.tenant.ID, RoleID: role.ID, MenuID: menu.ID},
-		&model.MenuAPI{TenantID: f.tenant.ID, MenuID: menu.ID, APIID: entry.ID},
+		&model.UserRole{UserID: f.user.ID, RoleID: role.ID},
+		&model.RoleMenu{RoleID: role.ID, MenuID: menu.ID},
+		&model.MenuAPI{MenuID: menu.ID, APIID: entry.ID},
 	} {
 		if err := f.db.Create(row).Error; err != nil {
 			t.Fatal(err)
@@ -191,8 +193,7 @@ func TestX2DownloadTicketIntegration(t *testing.T) {
 	get(infected, "?ticket="+wrongFile, idPrefix+"-wrong-file", http.StatusUnauthorized)
 	get(clean, "?ticket="+wrongFile, idPrefix+"-consumed-on-mismatch", http.StatusUnauthorized)
 	for _, principal := range []contextx.Principal{
-		{UserID: f.user.ID + 1, TenantID: f.tenant.ID},
-		{UserID: f.user.ID, TenantID: f.tenant.ID + 1},
+		{UserID: f.user.ID + 1},
 	} {
 		mismatched := issue(clean, login.AccessToken, http.StatusOK)
 		r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/files/%d/download?ticket=%s", clean, mismatched), nil)
@@ -216,7 +217,7 @@ func TestX2DownloadTicketIntegration(t *testing.T) {
 	if err := f.db.Where("type = ? AND request_id = ?", audit.TypeRequest, downloadID).First(&row).Error; err != nil {
 		t.Fatal(err)
 	}
-	if row.RoutePath != downloadRoute || row.TenantID != f.tenant.ID || row.UserID != f.user.ID || row.Status != http.StatusOK {
+	if row.RoutePath != downloadRoute || row.UserID != f.user.ID || row.Status != http.StatusOK {
 		t.Fatal("download audit is missing the redacted route or the ticket principal")
 	}
 	for _, value := range []string{ticket, wrongFile, expired} {

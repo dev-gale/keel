@@ -7,6 +7,53 @@
 
 ## [未发布]
 
+## [0.4.0] - 2026-12-01
+
+**破坏性变更**：移除全部多租户（租户 / 套餐 / RLS / 平台会话）能力，
+改为单实例部署。**不支持旧库原地升级**，必须使用全新空数据库。
+
+### 新增
+
+- 官网 `website/`（Astro 7.4 + Starlight 0.43，25 页）：框架指南、
+  参考文档、界面预览、明暗双主题、龙骨脊梁 + K 字形 Logo
+- 后端装配按域拆分：`app/system.go`、`app/basic.go`、`app/aiintegration.go`
+  编排各模块，业务模块以 `module.go` 自装配；`app.go` 只保留启动与生命周期
+- 生产 router builder 与冻结路由基线契约测试（缺登记必失败 / 边界 /
+  重复装配拒绝 / 导航与下载票据）
+- 前端路由与请求按域拆分：`routes.ts` 只合并 `routes.*.ts` 片段，
+  services 按 `system/` `infrastructure/` `ai/` 归放
+- 独立迁移凭据：`MIGRATION_DATABASE_DSN`（`keel_migrator`，仅 DDL）
+  与 `DATABASE_DSN`（`keel_app`，仅 DML）分离，API 启动不再执行迁移
+- `scripts/check-migrations.sh`：迁移文件名、版本唯一性、up/down 配对、
+  相对目标分支递增的门禁
+
+### 变更
+
+- **单实例基线** `000016_single_instance_baseline`：无租户 / 套餐表、
+  无 tenant 列、无 RLS；冻结 67 API / 51 菜单 / 71 菜单-API 关联
+  （`000001–000015` 从活跃迁移链移除，历史由旧 tag 保留）
+- Compose 切换为 `keel-single` 项目，端口 55432 / 56379 / 18081，
+  依赖一次性迁移完成后再启动 API
+- 字典与任务的业务种子归各自模块，由组合层在原事务调用
+- 官网首页主按钮与区块统一「快速开始」；参考文档侧栏按阅读逻辑排序，
+  快速开始置顶；特性卡等高布局（桌面 3+2 / 中屏 2+2+1 / 窄屏单列）
+
+### 移除
+
+- `server/internal/modules/system/tenant/`、`platform/database/tenant.go`
+  及所有租户池、RLS 上下文、平台会话分支
+- `frontend/src/features/tenant/`、租户 API 请求、默认 `tenant_code` 特判
+- 多租户相关环境变量（`RUNTIME_DATABASE_DSN`、`RUNTIME_DB_PASSWORD`）
+  与官网租户章节 / 卖点
+
+### 升级注意
+
+- **必须新建空数据库**：基线 `000016` 从零构建 schema，API 不再自动建表；
+  先 `deploy/postgres-init.sh` 建角色，再 `make migrate-up`
+- 迁移状态表位于 `keel_migrations.schema_migrations`，
+  通过 `x-migrations-table` 参数指定，应用角色无权访问该 schema
+- 旧开发库、旧卷、旧会话存储不迁移、不清理
+
 ## [0.3.1] - 2026-12-01
 
 ### 新增
@@ -61,6 +108,7 @@
   （内置只读 MCP Server）
 - 可观测性：OpenTelemetry + Prometheus 指标、健康检查、备份恢复脚本
 
-[未发布]: https://github.com/dev-gale/keel/compare/v0.3.1...HEAD
+[未发布]: https://github.com/dev-gale/keel/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/dev-gale/keel/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/dev-gale/keel/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/dev-gale/keel/releases/tag/v0.3.0

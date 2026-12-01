@@ -17,7 +17,6 @@ import (
 	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
 
-	"keel/server/internal/platform/database"
 	"keel/server/internal/platform/observability"
 	"keel/server/internal/platform/outbox"
 	"keel/server/internal/platform/uow"
@@ -63,8 +62,8 @@ type Service struct {
 }
 
 type decisionKey struct {
-	tenantID, userID int64
-	method, route    string
+	userID        int64
+	method, route string
 }
 
 type policySnapshot struct {
@@ -174,12 +173,12 @@ func (s *Service) publishReload(ctx context.Context) error {
 	return nil
 }
 
-func (s *Service) EnqueueReload(ctx context.Context, tenantID int64) error {
+func (s *Service) EnqueueReload(ctx context.Context) error {
 	if _, ok := uow.Tx(ctx); !ok {
 		return uow.ErrNoTransaction
 	}
 	if err := outbox.NewRepository(s.db).Enqueue(ctx, outbox.Event{
-		TenantID: tenantID, Kind: outbox.AuthzReload, Payload: []byte("{}"),
+		Kind: outbox.AuthzReload, Payload: []byte("{}"),
 	}); err != nil {
 		return err
 	}
@@ -206,21 +205,20 @@ func (s *Service) build(ctx context.Context) (*casbin.Enforcer, error) {
 	}
 	var userRoles []userRoleRow
 	var policies []policyRow
-	// A process-wide snapshot needs the control connection even on a tenant request.
-	if err := s.db.WithContext(database.WithControl(ctx)).Transaction(func(tx *gorm.DB) error {
+	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Table("sys_user_roles ur").
 			Select("ur.user_id, ur.role_id").
-			Joins("JOIN sys_roles r ON r.id = ur.role_id AND r.tenant_id = ur.tenant_id").
+			Joins("JOIN sys_roles r ON r.id = ur.role_id").
 			Where("r.status = 'enabled' AND r.deleted_at IS NULL").
 			Scan(&userRoles).Error; err != nil {
 			return err
 		}
 		return tx.Table("sys_role_menus rm").
 			Select("rm.role_id, a.path, a.method").
-			Joins("JOIN sys_roles r ON r.id = rm.role_id AND r.tenant_id = rm.tenant_id").
-			Joins("JOIN sys_menus mn ON mn.id = rm.menu_id AND mn.tenant_id = rm.tenant_id").
-			Joins("JOIN sys_menu_apis ma ON ma.menu_id = mn.id AND ma.tenant_id = mn.tenant_id").
-			Joins("JOIN sys_apis a ON a.id = ma.api_id AND a.tenant_id = ma.tenant_id").
+			Joins("JOIN sys_roles r ON r.id = rm.role_id").
+			Joins("JOIN sys_menus mn ON mn.id = rm.menu_id").
+			Joins("JOIN sys_menu_apis ma ON ma.menu_id = mn.id").
+			Joins("JOIN sys_apis a ON a.id = ma.api_id").
 			Where("r.status = 'enabled' AND r.deleted_at IS NULL AND mn.status = 'enabled' AND mn.deleted_at IS NULL AND a.status = 'enabled' AND a.deleted_at IS NULL").
 			Scan(&policies).Error
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}); err != nil {
@@ -317,7 +315,7 @@ func (s *Service) Authorize(ctx context.Context, method, path string) error {
 	if snapshot == nil {
 		return apperror.New(apperror.CodeUnavailable, 503, "authorization service unavailable")
 	}
-	allowed, err := snapshot.decide(decisionKey{principal.TenantID, principal.UserID, method, path}, s.metrics)
+	allowed, err := snapshot.decide(decisionKey{principal.UserID, method, path}, s.metrics)
 	if err != nil {
 		return apperror.Internal(err)
 	}

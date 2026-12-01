@@ -44,8 +44,8 @@ func (r *Resolver) Resolve(ctx context.Context, principal contextx.Principal) (S
 	var roles []roleScopeRow
 	if err := r.db.WithContext(ctx).Table("sys_user_roles ur").
 		Select("r.id AS role_id, r.code, r.data_scope").
-		Joins("JOIN sys_roles r ON r.id = ur.role_id AND r.tenant_id = ur.tenant_id").
-		Where("ur.user_id = ? AND ur.tenant_id = ? AND r.status = 'enabled' AND r.deleted_at IS NULL", principal.UserID, principal.TenantID).
+		Joins("JOIN sys_roles r ON r.id = ur.role_id").
+		Where("ur.user_id = ? AND r.status = 'enabled' AND r.deleted_at IS NULL", principal.UserID).
 		Scan(&roles).Error; err != nil {
 		return scope, err
 	}
@@ -80,7 +80,7 @@ func (r *Resolver) Resolve(ctx context.Context, principal contextx.Principal) (S
 	}
 	if needsOwnOrg {
 		if err := r.db.WithContext(ctx).Table("sys_users").Select("org_id").
-			Where("id = ? AND tenant_id = ?", principal.UserID, principal.TenantID).Scan(&userOrg).Error; err != nil {
+			Where("id = ?", principal.UserID).Scan(&userOrg).Error; err != nil {
 			return scope, err
 		}
 		if userOrg.OrgID != nil {
@@ -89,7 +89,7 @@ func (r *Resolver) Resolve(ctx context.Context, principal contextx.Principal) (S
 	}
 	var customOrgs []int64
 	if err := r.db.WithContext(ctx).Table("sys_role_orgs").
-		Where("tenant_id = ? AND role_id IN ?", principal.TenantID, roleIDs).
+		Where("role_id IN ?", roleIDs).
 		Pluck("org_id", &customOrgs).Error; err != nil {
 		return scope, err
 	}
@@ -100,7 +100,7 @@ func (r *Resolver) Resolve(ctx context.Context, principal contextx.Principal) (S
 		var orgs []orgRow
 		if err := r.db.WithContext(ctx).Table("sys_orgs").
 			Select("id, parent_id").
-			Where("tenant_id = ? AND deleted_at IS NULL", principal.TenantID).
+			Where("deleted_at IS NULL").
 			Scan(&orgs).Error; err != nil {
 			return scope, err
 		}

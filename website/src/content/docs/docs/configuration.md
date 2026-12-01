@@ -31,11 +31,11 @@ Keel 的配置来自 YAML 文件加环境变量覆盖。敏感字段（口令、
 
 | 环境变量 | 覆盖 YAML | 说明 |
 | --- | --- | --- |
-| `DATABASE_DSN` | `database.dsn` | **必填**，迁移与迁移账号连接串 |
-| `RUNTIME_DATABASE_DSN` | `database.runtime_dsn` | 运行时（受 RLS 约束）连接串；多租户生产必填 |
+| `DATABASE_DSN` | `database.dsn` | **API 必填**，使用 `keel_app` 等最小权限角色连接新库，不授予 DDL |
+| `MIGRATION_DATABASE_DSN` | 无 | **独立迁移命令必填**，使用具备 DDL 权限的角色，URL 路径显式指定新库；不得提供给 API |
 | `DATABASE_LOG_LEVEL` | `database.log_level` | 仅 `warn` 或 `info` |
 
-连接池参数 `max_open_conns`、`max_idle_conns`、`conn_max_lifetime`、`conn_max_idle_time`、`tenant_*` 只能写在 YAML 中。
+API 共用一个 PostgreSQL 连接池，`max_open_conns`、`max_idle_conns`、`conn_max_lifetime`、`conn_max_idle_time` 在 YAML 设置。Compose 根据 `MIGRATION_DB_PASSWORD`、`APP_DB_PASSWORD` 分别为两个进程构造连接串；源码部署向两个进程分别注入完整 URL。详见[数据库迁移](/keel/docs/migrations/)。
 
 ### Redis
 
@@ -112,10 +112,10 @@ provider 的 `name`、`issuer`、`client_id`、`client_secret`、`redirect_url` 
 | 环境变量 | 用途 |
 | --- | --- |
 | `KEEL_SKILLS_DIR` | 覆盖 Agent Skills 目录（默认优先 `../skills`，回落到 `skills`） |
-| `SERVER_CONFIG` | `scripts/dev.sh`、`scripts/migrate.sh` 使用的配置路径 |
-| `TEST_DATABASE_DSN` / `TEST_RUNTIME_DATABASE_DSN` / `TEST_REDIS_ADDR` | Go 集成测试；缺省时相关用例自动跳过 |
-| `RESTORE_DATABASE_DSN` | `scripts/restore-postgres.sh` 的目标库 |
-| `VERIFY_ADMIN_DSN` | `scripts/verify-restore.sh` 的维护连接（需可建库） |
+| `SERVER_CONFIG` | `scripts/dev.sh` 使用的 API 配置路径；迁移命令不读 YAML |
+| `BACKUP_DATABASE_DSN` | `scripts/backup-postgres.sh` 的维护连接（需可读业务数据和迁移状态） |
+| `RESTORE_DATABASE_DSN` | `scripts/restore-postgres.sh` 的新空目标库（已初始化角色与 schema，未运行迁移） |
+| `VERIFY_ADMIN_DSN` | `scripts/verify-restore.sh` 的隔离维护连接，URL 指向 `postgres` 库，需可建临时库 |
 | `LOCAL_STORAGE_ROOT` | `scripts/check-file-consistency.sh` 的本地存储根目录 |
 | `PG_DUMP` / `PG_RESTORE` / `PSQL` | 覆盖备份脚本使用的 PostgreSQL 客户端二进制 |
 
@@ -133,14 +133,13 @@ app:
   shutdown_timeout: 10s
 
 database:
-  dsn: "postgres://keel@127.0.0.1:5439/keel?sslmode=disable"
-  runtime_dsn: "postgres://keel_runtime@127.0.0.1:5439/keel?sslmode=disable"
+  dsn: ""                 # DATABASE_DSN，应用角色连接到新库
   max_open_conns: 20
   max_idle_conns: 10
   conn_max_lifetime: 1h
 
 redis:
-  addr: "127.0.0.1:6379"
+  addr: "127.0.0.1:56379"  # 本机连接独立 Compose Redis 的示例
   password: ""
   db: 0
 
@@ -173,12 +172,9 @@ admin:
   username: "admin"
   password: ""             # ADMIN_PASSWORD
 
-features:
-  tenant_enabled: true
-
 storage:
   default_provider: "local"
-  local_root: "./data/uploads"
+  local_root: "./data/keel-single/uploads"  # 示例；新实例独占，不能复用旧路径
   max_upload_mb: 20
 
 scanning:
@@ -201,7 +197,7 @@ observability:
   otel_endpoint: ""
 ```
 
-生产模板 `configs/server.prod.example.yaml` 把口令与密钥写成 `CHANGE_ME` 占位。启动校验会拒绝仍含 `CHANGE` 或 `local-only` 的 `auth.hash_secret` 与 `auth.mfa.encryption_key`。
+生产部署参照 `configs/server.prod.example.yaml`，从环境注入真实凭据。启动校验会拒绝仍含示例值（如 `CHANGE` 或 `local-only`）的 HMAC 或 MFA 密钥。
 
 ## 必填项校验规则
 
@@ -211,7 +207,6 @@ observability:
 | --- | --- |
 | `database.dsn` 为空 | `database.dsn is required` |
 | `redis.addr` 为空 | `redis.addr is required` |
-| 多租户 + `env=production` 但无 `runtime_dsn` | `database.runtime_dsn is required for multi-tenant production` |
 | `auth.hash_secret` 短于 32 字符 | `auth.hash_secret must contain at least 32 characters` |
 | MFA 开启但密钥短于 32 字符 | `auth.mfa.encryption_key must contain at least 32 characters` |
 | `recovery_codes` 不在 5–20 | `auth.mfa.recovery_codes must be between 5 and 20` |

@@ -6,7 +6,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"keel/server/internal/config"
 	model "keel/server/internal/persistence"
 )
 
@@ -72,18 +71,18 @@ func TestBuildMenuTreeNestsChildren(t *testing.T) {
 	}
 }
 
-func TestProfileFiltersTenantMenusWhenDisabled(t *testing.T) {
-	user := model.User{TenantID: 1, Username: "viewer", Status: "enabled"}
+func TestProfileSeparatesButtonPermissionsFromNavigation(t *testing.T) {
+	user := model.User{Username: "viewer", Status: "enabled"}
 	menus := []model.Menu{
-		{Base: model.Base{ID: 1}, Code: "system_tenant", Type: "menu", Name: "tenant", Visible: true, PermCode: "tenant:view"},
-		{Base: model.Base{ID: 2}, Code: "system_user", Type: "menu", Name: "users", Visible: true, PermCode: "user:view"},
+		{Base: model.Base{ID: 1}, Code: "system_user", Type: "menu", Name: "users", Visible: true},
+		{Base: model.Base{ID: 2}, Code: "system_user_edit", Type: "button", Visible: true, PermCode: "user:edit"},
 	}
-	profile := profileFrom(user, []string{"viewer"}, menus, config.Features{TenantEnabled: false})
+	profile := profileFrom(user, []string{"viewer"}, menus)
 	if len(profile.Menus) != 1 || profile.Menus[0].Code != "system_user" {
-		t.Fatalf("tenant menus should be filtered: %#v", profile.Menus)
+		t.Fatalf("unexpected navigation: %#v", profile.Menus)
 	}
-	if len(profile.Permissions) != 1 || profile.Permissions[0] != "user:view" {
-		t.Fatalf("tenant permissions should be filtered: %#v", profile.Permissions)
+	if len(profile.Permissions) != 1 || profile.Permissions[0] != "user:edit" {
+		t.Fatalf("unexpected permissions: %#v", profile.Permissions)
 	}
 }
 

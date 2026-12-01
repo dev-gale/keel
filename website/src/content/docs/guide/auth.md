@@ -19,7 +19,7 @@ func (m *Manager) NewToken() (string, error) {
 }
 ```
 
-Token 本身不携带任何信息。所有身份、租户、角色、版本号都从服务端存储读取：
+Token 本身不携带任何信息。用户身份、角色、会话和安全版本都从服务端存储读取：
 
 | Token | 存储位置 | 内容 | TTL |
 | --- | --- | --- | --- |
@@ -47,7 +47,7 @@ func (m *Manager) Hash(token string) string {
 | --- | --- | --- |
 | 撤销 | 签名有效即放行，需额外维护黑名单 | 删除 Redis key 即失效，无需黑名单 |
 | 权限变更 | 要等 Token 过期或缩短 TTL | `security_version` 变化，下一次请求即失效 |
-| 泄漏影响面 | 令牌内含租户、角色、过期时间 | 令牌只是一串随机字节，泄漏后无法离线解析 |
+| 泄漏影响面 | 令牌可携带身份、角色和过期时间 | 令牌只是一串随机字节，泄漏后无法离线解析 |
 | 多会话治理 | 需自建"已签发列表" | 会话表本身就是列表，支持"当前 10 个会话"页面 |
 | 重放检测 | 无内建机制 | generation + `used_at` + `replaced_by_id` |
 
@@ -150,7 +150,6 @@ if err := tx.Model(&refresh).Updates(map[string]any{
 // server/internal/persistence/user.go
 type AuthRefreshToken struct {
 	Base
-	TenantID     int64      `json:"-"`
 	SessionID    int64      `json:"session_id"`
 	TokenHash    string     `json:"-"`
 	Generation   int        `json:"generation"`
@@ -190,40 +189,12 @@ if refresh.UsedAt != nil || refresh.RevokedAt != nil {
 
 ## security_version 即时失效
 
-用户表与租户表各有一个 `security_version` 列：
+`sys_users.security_version` 是用户级安全版本，不返回给客户端。创建会话时把版本快照写入 `auth_sessions.user_sv` 与 Access Token 的 Redis 记录；校验旧令牌时比较用户版本和会话撤销状态。
 
-```go
-// server/internal/persistence/user.go
-type User struct {
-	...
-	SecurityVersion   int64      `json:"-"`
-	...
-}
-```
-
-会话在创建时把当时的版本号快照进 `auth_sessions.user_sv` 与 `tenant_sv`，
-同时写进 Access Token 的 Redis 记录。每次请求比对：
-
-```go
-// server/internal/platform/auth/session/cache.go（Authenticate 内）
-keys := []string{userVersionKey(info.UserID), tenantVersionKey(info.TenantID), sessionVersionKey(info.SessionID)}
-expected := []int64{info.UserSV, info.TenantSV, 0}
-cached, err := s.redis.MGet(ctx, keys...).Result()
-...
-for i, value := range cached {
-	if value != nil && value != strconv.FormatInt(expected[i], 10) {
-		return empty, ErrSessionRevoked
-	}
-}
-```
-
-三个版本号语义不同：
-
-| key | 递增来源 | 效果 |
+| Redis key | 更新场景 | 效果 |
 | --- | --- | --- |
-| `sv:user:<id>` | 撤销该用户会话（改密、管理员强制下线、`RevokeUserSessions`） | 该用户所有会话失效 |
-| `sv:tenant:<id>` | 撤销该租户全部会话（租户禁用、批量下线） | 该租户所有会话失效 |
-| `sv:session:<id>` | 登出、会话被撤销 | 单个会话失效 |
+| `sv:user:<id>` | 用户会话被整体撤销，如改密、撤权或管理员强制下线 | 该用户的旧会话失效 |
+| `sv:session:<id>` | 登出或撤销指定设备会话 | 只撤销该会话 |
 
 用户级的递增就发生在 `RevokeUsersSessions` 里——撤销会话与 bump 版本号在同一个事务：
 
@@ -240,23 +211,7 @@ revoked, err := revokeBatch(tx, "user_id = ANY(CAST(? AS text)::bigint[])", reas
 一个已经被读取但尚未返回的 in-flight 请求仍会带着旧 Token 通过校验。
 版本号是最后一道闸门，且它在数据库里提交，不依赖 Redis 的删除是否成功。
 
-缓存未命中时回落到数据库读一次，并缓存 60 秒（`securityCacheTTL`）；
-数据库里查不到行（用户被禁用或删除、租户被禁用或过期）同样判定为会话失效：
-
-```go
-// server/internal/platform/auth/session/cache.go
-err := db.Select("security_version").Where("id = ? AND status = 'enabled'", info.UserID).First(&user).Error
-...
-err := db.Select("security_version").Where(
-	"id = ? AND status = 'enabled' AND (expires_at IS NULL OR expires_at > now())", info.TenantID,
-).First(&tenant).Error
-```
-
-注意查询条件里带 `status = 'enabled'`：账号被禁用的瞬间，版本号还没变，
-但查询查不到行，同样返回 `ErrSessionRevoked`。这省掉了一次显式的 `UpdateColumn`。
-Redis 里有值就完全不查库——这是热路径，不能每次都打 PostgreSQL。
-
-这解决了 JWT 最麻烦的问题：改密码之后旧 Token 还能用多久。答案是"下一次请求"。
+安全状态缓存未命中时回查 PostgreSQL，并以 60 秒为安全版本缓存窗口（`securityCacheTTL`）。找不到有效用户（如账号被禁用或删除）也判定为会话失效。撤销在数据库中提交后清理 Redis；清理失败由 outbox 补偿，而不是等待 Access Token 自然过期。
 
 ## 会话上限与治理
 
@@ -294,7 +249,7 @@ POST /api/v1/users/:id/revoke-sessions
 ```text
 1. PostgreSQL：auth_sessions.revoked_at、auth_refresh_tokens.revoked_at
 2. Redis：删除 auth:access:<hash>、写 auth:revoked:<hash>
-3. security_version：sv:user / sv:tenant 递增
+3. 安全状态：用户级撤销递增 security_version，单会话撤销更新该会话状态
 ```
 
 第 2 步失败不能让撤销失败（PostgreSQL 已提交），因此写入 outbox 事件

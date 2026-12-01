@@ -1,339 +1,68 @@
 ---
 title: 模块化分层
-description: 业务模块 7 文件约定中每个文件的职责、新增模块时的组织方式，以及这样切分的原因。
+description: 业务模块内模型、仓储、服务、HTTP 和装配的职责，以及模块间的依赖与事务边界。
 ---
 
-每个业务模块是一个 Go package，固定由 7 个文件组成。约定固定，是为了让"新增一个模块"变成
-可预测的复制与填充，而不是每次重新设计分层。
+业务模块是一个 Go package。以 `server/internal/modules/system/position/` 为例，按关注点划分文件，而不是按目录分散同一业务。模块不要求凑满固定数量的文件。
 
-## 7 个文件
+| 文件 | 职责 |
+| --- | --- |
+| `model.go` | 领域对象、查询条件、分页结果、必要的操作人标识 |
+| `repository.go` | 仓储与跨模块依赖的窄接口，不引用 HTTP 或 GORM |
+| `gorm_repository.go` | 实现仓储，做 SQL 查询、表模型转换和数据库错误映射 |
+| `service.go` | 用例、状态转换、查库校验与事务边界 |
+| `dto.go` | JSON 输入输出投影，显式 `Normalize` / `Validate` |
+| `handler.go` | 从请求取参数与 principal、解析数据范围、调用用例、写响应 |
+| `routes.go` | 把方法、路径和 handler 对应起来 |
+| `module.go` | 显式连接仓储、服务和 handler，接收明确的外部依赖 |
 
-以 `server/internal/modules/system/position/` 为例（最小完整模块，426 行）：
+## 数据模型与仓储
 
-| 文件 | 行数 | 职责 | 允许 import |
-| --- | --- | --- | --- |
-| `model.go` | 32 | 聚合、过滤器、分页结果的纯数据结构 | 仅 `time` |
-| `repository.go` | 17 | Repository 接口声明（端口） | `context` 与同模块子包 |
-| `gorm_repository.go` | 97 | Repository 的 GORM 实现（适配器）+ 模型转换 | `gorm`、`persistence`、`platform/database` |
-| `service.go` | 81 | 用例编排、业务规则、事务边界 | `apperror`、同模块、注入的接口 |
-| `dto.go` | 71 | 请求/响应结构与显式 `Normalize` / `Validate` | `apperror`、`validate` |
-| `handler.go` | 116 | HTTP 解析、调用 service、写响应 | `gin`、`ginutil`、`response`、`datascope` |
-| `routes.go` | 12 | 路由挂载 | `gin` |
+`persistence` 保存跨模块共享的 GORM 映射；模块的领域模型是不同的类型，可以携带用户列表所需的 `OrgName`、`RoleNames` 等投影，不必把这些列冗余写入业务表。模块仓储实现负责转换两者。
 
-### `model.go` — 领域模型
-
-只放数据，不放行为。三个典型类型：
-
-```go
-package position
-
-import "time"
-
-// Position is the job title aggregate root.
-type Position struct {
-	ID        int64
-	TenantID  int64
-	Code      string
-	Name      string
-	Sort      int
-	Status    string
-	CreatedBy int64
-	UpdatedBy int64
-	CreatedAt time.Time
-	UpdatedAt time.Time
-}
-
-// Filter narrows the position listing query.
-type Filter struct {
-	Status   string
-	TenantID int64
-	Keyword  string
-	Page     int
-	PageSize int
-}
-
-// Page carries one page of positions.
-type Page struct {
-	Items []Position
-	Total int64
-}
-```
-
-模块的聚合类型与 `persistence` 里的 GORM 模型**是两个类型**。前者是模块的公开契约，
-后者是表结构。转换发生在 `gorm_repository.go` 的 `toPosition` / `Create` 里。
-
-这样做的收益：改表结构不会波及 service 与 handler；模块的聚合可以带 `OrgName`、
-`RoleNames` 这类派生字段（见 `user/model.go` 的 `UserRow`），而模型表不需要冗余列。
-
-### `repository.go` — 端口
-
-一个接口，方法签名只使用模块自己的类型与 Go 标准库。
-
-```go
-package position
-
-import (
-	"context"
-
-	"keel/server/internal/modules/system/options"
-)
-
-// Repository persists positions and their user assignments.
-type Repository interface {
-	Options(ctx context.Context, tenantID int64, query options.Query) ([]options.View, error)
-	List(ctx context.Context, filter Filter) (Page, error)
-	Create(ctx context.Context, entry *Position) error
-	Update(ctx context.Context, entry Position) error
-	CountAssignments(ctx context.Context, tenantID, positionID int64) (int64, error)
-	Delete(ctx context.Context, tenantID, id int64) error
-}
-```
-
-同一个文件里通常还会声明**跨模块能力接口**。`user/repository.go` 声明了五个：
-
-```go
-type Transactor interface {
-	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
-}
-
-type SessionRevoker interface {
-	RevokeUserSessions(ctx context.Context, userID int64, reason string) error
-}
-
-type PolicyReloader interface {
-	EnqueueReload(ctx context.Context, tenantID int64) error
-}
-
-type Passwords interface {
-	HashPassword(password string) (string, error)
-	VerifyPassword(password, encoded string) bool
-	ValidatePassword(password string, minLength int) error
-	MinLength() int
-}
-
-type MFAResetter interface {
-	ResetMFA(ctx context.Context, userID int64) error
-}
-```
-
-这是依赖倒置的关键：模块声明"我需要什么能力"，`app` 层提供实现。
-`user` 模块因此不需要 import `platform/auth`。
-
-### `gorm_repository.go` — 适配器
-
-实现上述接口，是模块里唯一接触 SQL 的文件。三个固定模式：
-
-**1. 连接池通过 `uow` 感知事务**
+仓储使用 API 的普通数据库连接池。调用方通过 `WithinTx` 开启事务时，具备事务写入的仓储复用 `uow.Tx(ctx)`，例如：
 
 ```go
 func (r *GormRepository) conn(ctx context.Context) *gorm.DB {
-	if tx, ok := uow.Tx(ctx); ok {
-		return tx.WithContext(ctx)
-	}
-	return r.db.WithContext(ctx)
+    if tx, ok := uow.Tx(ctx); ok {
+        return tx.WithContext(ctx)
+    }
+    return r.db.WithContext(ctx)
 }
 ```
 
-只要调用方在 `WithinTx` 内，`conn` 就自动复用同一个事务。
+`database.DBError` 将未找到、唯一键冲突和外键错误映射为相应业务错误。列表显式应用状态、关键词和分页；GORM 模型按软删条件查询，手写 SQL 也应保留该条件。
 
-**2. 错误统一过 `database.DBError`**
+接口授权与记录可见性分开处理：`platform/datascope` 根据角色和组织解析范围，仓储在适用的读写操作中使用范围条件。列表有过滤而详情和写操作没有，是典型的越权边界遗漏；对整类设置操作可直接要求 `all`，不要把未解析到范围当作全量。详见[组织数据范围](/keel/guide/rbac/#组织数据范围)。
+
+## 服务依赖与事务
+
+`service.go` 不接触 Gin 或 SQL。用户身份来自 handler 设置的 `Actor`，不是从客户端提交的 JSON 取值。模块通过窄接口描述所需能力，例如：
 
 ```go
-func (r *GormRepository) Create(ctx context.Context, entry *Position) error {
-	row := model.Position{
-		SoftAuditBase: model.SoftAuditBase{AuditBase: model.AuditBase{
-			TenantID: entry.TenantID, CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
-		}},
-		Code: entry.Code, Name: entry.Name, Sort: entry.Sort, Status: entry.Status,
-	}
-	if err := r.db.WithContext(ctx).Create(&row).Error; err != nil {
-		return database.DBError(err)
-	}
-	entry.ID = row.ID
-	entry.CreatedAt = row.CreatedAt
-	entry.UpdatedAt = row.UpdatedAt
-	return nil
+type Transactor interface {
+    WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
+type SessionRevoker interface {
+    RevokeUserSessions(ctx context.Context, userID int64, reason string) error
+}
+
+type PolicyReloader interface {
+    EnqueueReload(ctx context.Context) error
 }
 ```
 
-`DBError` 把 `gorm.ErrRecordNotFound` 映射为 `NotFound`，把唯一键冲突映射为 `Conflict`，
-把外键错误映射为 `Invalid`，其余原样上抛。
+用户模块用这种方式声明会话撤销、策略更新、密码校验等能力，由组合层提供适配器。涉及多表写入时，把关系校验、数据修改和 outbox 入队放在同一事务；事务失败一起回滚，广播或缓存失效只在提交后触发。用 fake 仓储和依赖测试服务规则，不需要伪造 HTTP 请求。
 
-**3. 每个查询显式带 `tenant_id`**
+## DTO、handler 与路由
 
-```go
-query := r.db.WithContext(ctx).Model(&model.Position{}).Where("tenant_id = ?", filter.TenantID)
-```
+DTO 先归一化输入，再校验不需查库的字段；例如先去掉名称首尾空白，再检查编码、非空和状态枚举。服务执行依赖业务数据的后续校验。handler 将错误交给 `response.Fail`，保留统一响应信封，不自行拼接 500 响应。JSON 响应从 `View` 输出，而不是直接序列化持久化对象。
 
-即使 PostgreSQL RLS 已经在数据库层限制可见行，代码里仍然显式写 `tenant_id`：
-RLS 是兜底，不是唯一防线。两处都写，任何一处配置失误都不会造成跨租户读取。
+模块用 `RegisterRoutes` 声明业务端点。组合层确定分组和中间件顺序：例如先注册 payload 握手、再对 API 组应用 payload，账户路由单独处理认证，受保护业务路由先认证再查 Casbin。模块不自行跳过这些边界。
 
-### `service.go` — 用例
+## 显式装配与代码归属
 
-承载业务规则、校验顺序、事务边界。不接触 `gin`，不接触 SQL。
+`app.Run` 管理配置、数据库、Redis 和生命周期；`app/router.go` 构建公共路由与安全边界；按域的装配（例如 `app/system.go`、`app/basic.go`）将模块接进去。普通路由、DTO、内置任务或事件处理器改动在所属模块完成；新增子模块才修改所在域清单，新顶层域或公共安全边界变化才改中央入口。任务与 outbox 事件由所属模块声明，组合层合并并检查重复键；不使用 `init()` 自动挂载或运行时扫描。
 
-```go
-// Create adds one position.
-func (s *Service) Create(ctx context.Context, actor Actor, input Input) (int64, error) {
-	if err := input.Normalize(); err != nil {
-		return 0, err
-	}
-	if err := input.Validate(); err != nil {
-		return 0, err
-	}
-	entry := Position{
-		TenantID: actor.TenantID, Code: input.Code, Name: input.Name, Sort: input.Sort,
-		Status: input.Status, CreatedBy: actor.UserID, UpdatedBy: actor.UserID,
-	}
-	if err := s.repo.Create(ctx, &entry); err != nil {
-		return 0, err
-	}
-	return entry.ID, nil
-}
-```
-
-涉及多表写入时用注入的 `Transactor`：
-
-```go
-// user/service.go 的 Create（节选）
-if err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
-	if err := s.repo.ValidateOrgs(ctx, actor.TenantID, []int64{*input.OrgID}); err != nil {
-		return err
-	}
-	if err := s.repo.ValidateRoles(ctx, actor.TenantID, input.RoleIDs); err != nil {
-		return err
-	}
-	if err := s.repo.Create(ctx, &entry); err != nil {
-		return err
-	}
-	if err := s.repo.ReplaceRoles(ctx, actor.TenantID, entry.ID, input.RoleIDs); err != nil {
-		return err
-	}
-	if len(input.RoleIDs) > 0 {
-		return s.policy.EnqueueReload(ctx, actor.TenantID)
-	}
-	return nil
-}); err != nil {
-	return 0, database.DBError(err)
-}
-```
-
-`Actor{TenantID, UserID}` 是 service 的入参，不是从 `gin.Context` 里现取的。
-这样 service 可以在定时任务、MCP 工具、测试里被调用，而不需要伪造 HTTP 请求。
-
-### `dto.go` — 请求与响应
-
-对外形状与校验规则集中在这里。**不使用 struct tag 校验**，每个 DTO 暴露显式的
-`Normalize()` 或 `Validate()` 方法。
-
-```go
-// Input is the create/update payload for a position.
-type Input struct {
-	Code   string `json:"code"`
-	Name   string `json:"name"`
-	Sort   int    `json:"sort"`
-	Status string `json:"status"`
-}
-
-// Normalize reproduces the legacy body decoding contract: a payload without a
-// code or name is rejected as an undecodable body, then both fields are
-// trimmed before the pattern check.
-func (in *Input) Normalize() error {
-	if in.Code == "" || in.Name == "" {
-		return apperror.Invalid("invalid request body")
-	}
-	in.Code = strings.TrimSpace(in.Code)
-	in.Name = strings.TrimSpace(in.Name)
-	return nil
-}
-
-// Validate checks the code shape and lifecycle status in place.
-func (in *Input) Validate() error {
-	if !codePattern.MatchString(in.Code) || in.Name == "" {
-		return apperror.Invalid("invalid position code or name")
-	}
-	if in.Status == "" {
-		in.Status = validate.StatusEnabled
-	}
-	return validate.Status(in.Status)
-}
-```
-
-显式方法的价值在错误优先级：`Normalize` 先做"解不出来就算坏 body"，`Validate` 再做业务规则，
-`service` 最后做需要查库的规则。三段顺序稳定，同样的输入永远返回同一个错误。
-
-`View` 是响应结构，`toView` 是转换函数（放在 `handler.go` 或 `dto.go`）。
-
-### `handler.go` — HTTP 适配
-
-只做四件事：解析请求、取 principal、调用 service、写响应。
-
-```go
-func (h *Handler) Create(c *gin.Context) {
-	if _, ok := h.dataScope.RequireAllDataScope(c); !ok {
-		return
-	}
-	var input Input
-	if !ginutil.BindJSON(c, &input) {
-		return
-	}
-	id, err := h.svc.Create(c.Request.Context(), h.actor(c), input)
-	if err != nil {
-		response.Fail(c, err)
-		return
-	}
-	response.Created(c, IDView{ID: id})
-}
-```
-
-`response.Fail` 会从 `apperror.Error` 里取 HTTP 状态与业务码，其他错误一律 500。
-handler 里不写 `if err != nil { c.JSON(500, ...) }` 这类分支。
-
-数据范围在 handler 层解析（因为它是 HTTP 请求上下文的一部分），但通过
-`ScopeFilter` 结构传给 repository，不在 SQL 里现算。
-
-### `routes.go` — 路由表
-
-一个方法，把 URL 与 handler 方法对应起来。
-
-```go
-func (h *Handler) RegisterRoutes(api *gin.RouterGroup) {
-	api.GET("/positions", h.List)
-	api.GET("/positions/options", h.Options)
-	api.POST("/positions", h.Create)
-	api.PUT("/positions/:id", h.Update)
-	api.DELETE("/positions/:id", h.Delete)
-}
-```
-
-模块不自己创建 `gin.RouterGroup`、不挂鉴权中间件。这两件事由 `app` 层负责，
-保证所有模块的鉴权路径完全一致。
-
-## 为什么这样切
-
-**1. 一次修改只动一个文件类别。**
-
-改字段校验 → `dto.go`；改查询条件 → `gorm_repository.go`；改事务范围 → `service.go`；
-改 URL → `routes.go`。不需要在 handler / service / dao 三层里同步修改同一个逻辑。
-
-**2. 依赖方向可以机械检查。**
-
-`model.go` 只依赖 `time`，`repository.go` 只依赖 `context`，
-`service.go` 不出现 `gin` 与 `gorm`。这些都可以用 grep 验证，不需要读代码。
-
-**3. 模块可独立测试。**
-
-`service` 依赖接口，测试里传入 fake repository；`gorm_repository` 依赖 `*gorm.DB`，
-测试里传入真实数据库。`role/service_test.go` 与 `menu/model_test.go` 就是这两种风格的例子。
-
-**4. 新增模块的边界是固定的。**
-
-不是"7 个文件必须存在"，而是"7 个关注点必须有归属"。`audit` 因为还要挂中间件，
-多了 `middleware.go`；`file` 因为有多存储后端，多了 `storage/` 与 `scanner/` 子包；
-`aiintegration` 没有持久化，因此没有 `model.go` / `repository.go`。
-偏离约定时，偏离的理由本身就写清了模块的特殊性。
-
-## 下一步
-
-完整的模块创建流程（含迁移、API 注册、菜单授权）见
-[新增一个业务模块](/keel/guide/add-module/)。
+同一用户、字典或审计服务可同时供 REST 与 MCP 使用，不要为入口各构造一套状态。需改跨模块调用契约时，提供方与使用方共同评审。新表、菜单、接口登记随模块迁移，基线保持冻结；API 启动不执行 DDL。完整示例见[新增一个业务模块](/keel/guide/add-module/)。

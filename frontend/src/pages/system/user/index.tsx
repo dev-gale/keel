@@ -17,19 +17,20 @@ import { MODAL_MAX_WIDTH, MODAL_TOP, modalWidthFor } from '@/constants/modalWidt
 import { formLabelWidth } from '@/utils/formLabelWidth';
 import { PASSWORD_RULES } from '@/constants/password';
 import { STATUS_ENUM } from '@/constants/status';
-import { apiRequest, type PageData } from '@/services/request';
+import { listOrgs, type Org } from '@/services/system/org';
+import { listPositionOptions } from '@/services/system/position';
+import { listRoleOptions } from '@/services/system/role';
+import {
+  createUser, deleteUser, listUsers, resetUserMFA, resetUserPassword, revokeUserSessions,
+  updateUser, updateUserStatus, type User, type UserInput,
+} from '@/services/system/user';
 import { errorMessage } from '@/utils/error';
-import type { Org, TableRequestParams, TreeSelectOption, User } from '@/services/types';
+import type { TableRequestParams } from '@/utils/query';
+import type { TreeSelectOption } from '@/utils/tree';
 
 interface SelectOption {
   label: string;
   value: number;
-}
-
-interface OptionView {
-  id: number;
-  label: string;
-  status: string;
 }
 
 interface UserFormValues {
@@ -57,7 +58,7 @@ async function fetchUsers(params: TableRequestParams) {
   if (keyword) query.set('keyword', keyword);
   const status = textValue(params.status);
   if (status) query.set('status', status);
-  const page = await apiRequest<PageData<User>>(`/users?${query.toString()}`);
+  const page = await listUsers(query);
   return { data: page.items, total: page.total, success: true };
 }
 
@@ -67,7 +68,7 @@ async function loadRoleOptions(keyword: unknown, ids: number[] = []): Promise<Se
   const kw = typeof keyword === 'string' ? keyword.trim() : '';
   if (kw) query.set('keyword', kw);
   if (ids.length) query.set('ids', ids.join(','));
-  const items = await apiRequest<OptionView[]>(`/roles/options?${query.toString()}`);
+  const items = await listRoleOptions(query);
   return items.map((item) => ({ label: item.label, value: item.id }));
 }
 
@@ -76,7 +77,7 @@ async function loadPositionOptions(keyword: unknown, ids: number[] = []): Promis
   const kw = typeof keyword === 'string' ? keyword.trim() : '';
   if (kw) query.set('keyword', kw);
   if (ids.length) query.set('ids', ids.join(','));
-  const items = await apiRequest<OptionView[]>(`/positions/options?${query.toString()}`);
+  const items = await listPositionOptions(query);
   return items.map((item) => ({ label: item.label, value: item.id }));
 }
 
@@ -89,7 +90,7 @@ function toOrgOptions(orgs: Org[]): TreeSelectOption[] {
 }
 
 async function loadOrgOptions(): Promise<TreeSelectOption[]> {
-  return toOrgOptions(await apiRequest<Org[]>('/orgs'));
+  return toOrgOptions(await listOrgs());
 }
 
 /** 列表内联状态开关（F-56），成功后由父组件刷新表格。 */
@@ -108,10 +109,7 @@ function UserStatusSwitch({
       record={record}
       disabledReason={isSelf ? '不能停用当前登录账号' : undefined}
       onToggle={async (next) => {
-        await apiRequest<void>(`/users/${record.id}/status`, {
-          method: 'PUT',
-          body: { status: next },
-        });
+        await updateUserStatus(record.id, next);
         onChanged();
       }}
     />
@@ -130,7 +128,7 @@ function UserFormModal({
   const { message } = App.useApp();
 
   const handleFinish = async (values: UserFormValues) => {
-    const body = {
+    const body: UserInput = {
       username: values.username.trim(),
       nickname: values.nickname?.trim() ?? '',
       email: values.email?.trim() ?? '',
@@ -142,13 +140,10 @@ function UserFormModal({
     };
     try {
       if (record) {
-        await apiRequest<void>(`/users/${record.id}`, { method: 'PUT', body });
+        await updateUser(record.id, body);
         message.success('用户已更新');
       } else {
-        await apiRequest<{ id: number }>('/users', {
-          method: 'POST',
-          body: { ...body, password: values.password ?? '' },
-        });
+        await createUser({ ...body, password: values.password ?? '' });
         message.success('用户已创建');
       }
       onSaved();
@@ -292,10 +287,7 @@ function ResetPasswordModal({
       }}
       onFinish={async (values) => {
         try {
-          await apiRequest<void>(`/users/${user.id}/reset-password`, {
-            method: 'POST',
-            body: { password: values.password },
-          });
+          await resetUserPassword(user.id, values.password);
           message.success('密码已重置');
           onSaved();
           return true;
@@ -338,9 +330,9 @@ export default function UserPage() {
   const [form, setForm] = useState<{ open: boolean; record?: User }>({ open: false });
   const [resetUser, setResetUser] = useState<User>();
 
-  const runPost = async (path: string, okMessage: string) => {
+  const runAction = async (action: () => Promise<void>, okMessage: string) => {
     try {
-      await apiRequest<void>(path, { method: 'POST' });
+      await action();
       message.success(okMessage);
       actionRef.current?.reload();
     } catch (error) {
@@ -350,7 +342,7 @@ export default function UserPage() {
 
   const removeUser = async (id: number) => {
     try {
-      await apiRequest<void>(`/users/${id}`, { method: 'DELETE' });
+      await deleteUser(id);
       message.success('用户已删除');
       actionRef.current?.reload();
     } catch (error) {
@@ -453,7 +445,7 @@ export default function UserPage() {
                   content: '该用户所有设备将被强制下线',
                   okText: '撤销',
                   okButtonProps: { danger: true },
-                  onOk: () => runPost(`/users/${record.id}/revoke-sessions`, '会话已撤销'),
+                  onOk: () => runAction(() => revokeUserSessions(record.id), '会话已撤销'),
                 });
                 return;
               }
@@ -463,7 +455,7 @@ export default function UserPage() {
                   content: '该用户下次登录需重新绑定验证器',
                   okText: '重置',
                   okButtonProps: { danger: true },
-                  onOk: () => runPost(`/users/${record.id}/mfa/reset`, 'MFA 已重置'),
+                  onOk: () => runAction(() => resetUserMFA(record.id), 'MFA 已重置'),
                 });
                 return;
               }

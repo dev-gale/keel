@@ -12,8 +12,12 @@ import type { ReactNode } from 'react';
 import { getIcon } from '@/constants/icons';
 import type { InitialState } from '@/services/access';
 import { canPath } from '@/services/access';
-import { apiRequest, type MenuNode, type PageData } from '@/services/request';
-import type { Org } from '@/services/types';
+import { listFiles } from '@/services/infrastructure/file';
+import { listLogs, type SysLog } from '@/services/system/log';
+import { listOrgs, type Org } from '@/services/system/org';
+import { listRoles } from '@/services/system/role';
+import { listUsers } from '@/services/system/user';
+import type { MenuNode } from '@/services/types';
 
 function countOrgNodes(orgs: Org[]): number {
   return orgs.reduce((total, org) => total + 1 + (org.children ? countOrgNodes(org.children) : 0), 0);
@@ -23,12 +27,7 @@ function flattenMenus(menus: MenuNode[]): MenuNode[] {
   return menus.flatMap((menu) => [menu, ...flattenMenus(menu.children ?? [])]);
 }
 
-interface RecentLog {
-  created_at: string;
-  module: string;
-  action: string;
-  result: string;
-}
+type RecentLog = Pick<SysLog, 'created_at' | 'module' | 'action' | 'result'>;
 
 const RESULT_COLOR: Record<string, string> = {
   success: 'success',
@@ -54,7 +53,7 @@ const STAT_CARDS: StatCard[] = [
     title: '系统用户',
     suffix: '人',
     icon: <UserOutlined />,
-    load: () => apiRequest<PageData<unknown>>('/users?page_size=1').then((data) => data.total),
+    load: () => listUsers(new URLSearchParams({ page_size: '1' })).then((data) => data.total),
   },
   {
     key: 'roles',
@@ -62,7 +61,7 @@ const STAT_CARDS: StatCard[] = [
     title: '角色数量',
     suffix: '个',
     icon: <TeamOutlined />,
-    load: () => apiRequest<PageData<unknown>>('/roles?page_size=1').then((data) => data.total),
+    load: () => listRoles(new URLSearchParams({ page_size: '1' })).then((data) => data.total),
   },
   {
     key: 'orgs',
@@ -71,7 +70,7 @@ const STAT_CARDS: StatCard[] = [
     suffix: '个',
     icon: <ApartmentOutlined />,
     load: () =>
-      apiRequest<Org[]>('/orgs').then((data) => (Array.isArray(data) ? countOrgNodes(data) : 0)),
+      listOrgs().then((data) => (Array.isArray(data) ? countOrgNodes(data) : 0)),
   },
   {
     key: 'files',
@@ -79,7 +78,7 @@ const STAT_CARDS: StatCard[] = [
     title: '文件总数',
     suffix: '个',
     icon: <FileTextOutlined />,
-    load: () => apiRequest<PageData<unknown>>('/files?page_size=1').then((data) => data.total),
+    load: () => listFiles(new URLSearchParams({ page_size: '1' })).then((data) => data.total),
   },
 ];
 
@@ -128,7 +127,7 @@ export default function Welcome() {
     if (!profile) return;
     let cancelled = false;
     setLogsLoading(true);
-    apiRequest<PageData<RecentLog>>('/logs?type=operation&mine=1&page_size=8')
+    listLogs(new URLSearchParams({ type: 'operation', mine: '1', page_size: '8' }))
       .then((data) => {
         if (!cancelled) setRecentLogs(data.items);
       })

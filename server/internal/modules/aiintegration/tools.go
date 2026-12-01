@@ -150,7 +150,7 @@ func (s ToolServices) listUsers(ctx context.Context, input usersInput) (any, err
 		return nil, err
 	}
 	p := input.params()
-	page, err := s.Users.List(ctx, user.Actor{UserID: principal.UserID, TenantID: principal.TenantID},
+	page, err := s.Users.List(ctx, user.Actor{UserID: principal.UserID},
 		user.UserFilter{Status: input.Status, Scope: user.ScopeFilterFor(scope)}, p.Page, p.PageSize)
 	if err != nil {
 		return nil, err
@@ -185,7 +185,7 @@ func (s ToolServices) queryLogs(ctx context.Context, input logsInput) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	page, err := s.Audit.List(ctx, audit.Actor{UserID: principal.UserID, TenantID: principal.TenantID, Scope: scope}, filter)
+	page, err := s.Audit.List(ctx, audit.Actor{UserID: principal.UserID, Scope: scope}, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +212,7 @@ func (s ToolServices) getDictItems(ctx context.Context, input dictInput) (any, e
 		return nil, err
 	}
 	principal, _ := contextx.PrincipalFrom(ctx)
-	rows, err := s.Dictionary.EnabledByCode(ctx, dictionary.Actor{TenantID: principal.TenantID, UserID: principal.UserID}, input.TypeCode, false)
+	rows, err := s.Dictionary.EnabledByCode(ctx, dictionary.Actor{UserID: principal.UserID}, input.TypeCode, false)
 	if err != nil {
 		return nil, err
 	}

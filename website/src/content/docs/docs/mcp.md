@@ -147,7 +147,7 @@ PostgreSQL 不通时为 `{"status":"unavailable","postgres":false}`，此时没�
 [{"label":"启用","value":"enabled","color":"green"}]
 ```
 
-只返回启用状态的项，限当前租户。
+只返回当前实例内启用的字典项。
 
 ## 返回格式
 

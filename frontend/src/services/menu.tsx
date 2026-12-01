@@ -2,20 +2,15 @@ import { AppstoreOutlined } from '@ant-design/icons';
 import type { MenuDataItem } from '@ant-design/pro-components';
 import type React from 'react';
 import { getIcon } from '@/constants/icons';
-import type { MenuNode } from './request';
+import type { MenuNode } from './types';
 
 function menuIcon(name?: string): React.ReactNode {
   const Icon = getIcon(name) ?? AppstoreOutlined;
   return <Icon />;
 }
 
-/** 单租户模式下隐藏租户相关菜单（后端租户能力保留）。 */
-function isTenantMenu(menu: MenuNode): boolean {
-  return menu.code.startsWith('system_tenant');
-}
-
 function toMenuData(menu: MenuNode): MenuDataItem | undefined {
-  if (isTenantMenu(menu) || menu.type === 'button') return undefined;
+  if (menu.type === 'button') return undefined;
   const children = (menu.children ?? [])
     .map(toMenuData)
     .filter((item): item is MenuDataItem => Boolean(item));

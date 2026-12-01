@@ -36,7 +36,6 @@ type loginRequest struct {
 	CaptchaID   string `json:"captcha_id"`
 	CaptchaCode string `json:"captcha_code"`
 	DeviceName  string `json:"device_name"`
-	TenantCode  string `json:"tenant_code"`
 }
 
 // validate rejects blank credentials before the service is invoked.
@@ -54,7 +53,7 @@ func (h *Handler) Login(c *gin.Context) {
 		response.Fail(c, apperror.Invalid("invalid login request"))
 		return
 	}
-	result, err := h.service.LoginWithTenant(c.Request.Context(), req.TenantCode, req.Username, req.Password, req.CaptchaID, req.CaptchaCode, c.ClientIP(), c.Request.UserAgent(), req.DeviceName)
+	result, err := h.service.Login(c.Request.Context(), req.Username, req.Password, req.CaptchaID, req.CaptchaCode, c.ClientIP(), c.Request.UserAgent(), req.DeviceName)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrLoginRateLimited):
@@ -121,7 +120,7 @@ func (h *Handler) Logout(c *gin.Context) {
 
 func (h *Handler) Me(c *gin.Context) {
 	principal, _ := contextx.PrincipalFrom(c.Request.Context())
-	profile, err := h.service.Profile(c.Request.Context(), principal.UserID, principal.TenantID, principal.PlatformSession)
+	profile, err := h.service.Profile(c.Request.Context(), principal.UserID)
 	if err != nil {
 		response.Fail(c, err)
 		return
@@ -391,30 +390,6 @@ func (h *Handler) UnlinkIdentity(c *gin.Context) {
 	response.OKNoData(c)
 }
 
-func (h *Handler) SwitchTenant(c *gin.Context) {
-	if !h.originAllowed(c) {
-		response.Fail(c, apperror.Forbidden("origin is not allowed"))
-		return
-	}
-	var input struct {
-		TargetTenantID int64  `json:"target_tenant_id"`
-		DeviceName     string `json:"device_name"`
-	}
-	if err := c.ShouldBindJSON(&input); err != nil || input.TargetTenantID < 1 {
-		response.Fail(c, apperror.Invalid("invalid tenant switch request"))
-		return
-	}
-	principal, _ := contextx.PrincipalFrom(c.Request.Context())
-	result, err := h.service.SwitchTenant(c.Request.Context(), principal.UserID, principal.SessionID, input.TargetTenantID, c.ClientIP(), c.Request.UserAgent(), input.DeviceName)
-	if err != nil {
-		response.Fail(c, err)
-		return
-	}
-	h.clearMFAChallengeCookie(c)
-	h.setRefreshCookie(c, result.RefreshToken, time.Now().Add(h.cfg.RefreshTTL.Duration))
-	response.OK(c, result)
-}
-
 func (h *Handler) MFASecurity(c *gin.Context) {
 	principal, _ := contextx.PrincipalFrom(c.Request.Context())
 	info, err := h.service.SecurityInfo(c.Request.Context(), principal.UserID)
@@ -586,9 +561,9 @@ func RequireAuth(service *Service) gin.HandlerFunc {
 			return
 		}
 		principal := contextx.Principal{
-			UserID: info.UserID, TenantID: info.TenantID, SessionID: info.SessionID,
+			UserID: info.UserID, SessionID: info.SessionID,
 			Username: info.Username, Nickname: info.Nickname, Roles: info.Roles,
-			IsSuper: info.IsSuper, PlatformSession: info.PlatformSession,
+			IsSuper: info.IsSuper,
 		}
 		ctx := contextx.WithPrincipal(c.Request.Context(), principal)
 		c.Request = c.Request.WithContext(ctx)

@@ -22,7 +22,7 @@ func NewGormTypeRepository(db *gorm.DB) *GormTypeRepository {
 }
 
 func (r *GormTypeRepository) List(ctx context.Context, filter TypeFilter) (TypePage, error) {
-	query := r.db.WithContext(ctx).Model(&model.DictType{}).Where("tenant_id = ?", filter.TenantID)
+	query := r.db.WithContext(ctx).Model(&model.DictType{})
 	if filter.Keyword != "" {
 		like := "%" + filter.Keyword + "%"
 		query = query.Where("(code ILIKE ? OR name ILIKE ?)", like, like)
@@ -51,10 +51,10 @@ func (r *GormTypeRepository) List(ctx context.Context, filter TypeFilter) (TypeP
 	return TypePage{Items: items, Total: total}, nil
 }
 
-func (r *GormTypeRepository) GetForUpdate(ctx context.Context, tenantID, id int64) (Type, error) {
+func (r *GormTypeRepository) GetForUpdate(ctx context.Context, id int64) (Type, error) {
 	var row model.DictType
 	if err := dictionaryDB(ctx, r.db).Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("id = ? AND tenant_id = ?", id, tenantID).First(&row).Error; err != nil {
+		Where("id = ?", id).First(&row).Error; err != nil {
 		return Type{}, dictionaryError(err)
 	}
 	return toType(row), nil
@@ -63,7 +63,7 @@ func (r *GormTypeRepository) GetForUpdate(ctx context.Context, tenantID, id int6
 func (r *GormTypeRepository) Create(ctx context.Context, entry *Type) error {
 	row := model.DictType{
 		SoftAuditBase: model.SoftAuditBase{AuditBase: model.AuditBase{
-			TenantID: entry.TenantID, CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
+			CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
 		}},
 		Code: entry.Code, Name: entry.Name, Status: entry.Status,
 	}
@@ -78,7 +78,7 @@ func (r *GormTypeRepository) Create(ctx context.Context, entry *Type) error {
 
 func (r *GormTypeRepository) Update(ctx context.Context, entry Type) error {
 	result := dictionaryDB(ctx, r.db).Model(&model.DictType{}).
-		Where("id = ? AND tenant_id = ?", entry.ID, entry.TenantID).
+		Where("id = ?", entry.ID).
 		Updates(map[string]any{
 			"code": entry.Code, "name": entry.Name, "status": entry.Status, "updated_by": entry.UpdatedBy,
 		})
@@ -91,8 +91,8 @@ func (r *GormTypeRepository) Update(ctx context.Context, entry Type) error {
 	return nil
 }
 
-func (r *GormTypeRepository) Delete(ctx context.Context, tenantID, id int64) error {
-	result := dictionaryDB(ctx, r.db).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&model.DictType{})
+func (r *GormTypeRepository) Delete(ctx context.Context, id int64) error {
+	result := dictionaryDB(ctx, r.db).Where("id = ?", id).Delete(&model.DictType{})
 	if result.Error != nil {
 		return dictionaryError(result.Error)
 	}
@@ -102,10 +102,10 @@ func (r *GormTypeRepository) Delete(ctx context.Context, tenantID, id int64) err
 	return nil
 }
 
-func (r *GormTypeRepository) CountItems(ctx context.Context, tenantID, typeID int64) (int64, error) {
+func (r *GormTypeRepository) CountItems(ctx context.Context, typeID int64) (int64, error) {
 	var count int64
 	err := dictionaryDB(ctx, r.db).Model(&model.DictItem{}).
-		Where("dict_type_id = ? AND tenant_id = ?", typeID, tenantID).Count(&count).Error
+		Where("dict_type_id = ?", typeID).Count(&count).Error
 	return count, err
 }
 
@@ -119,7 +119,7 @@ func NewGormItemRepository(db *gorm.DB) *GormItemRepository {
 }
 
 func (r *GormItemRepository) List(ctx context.Context, filter ItemFilter) (ItemPage, error) {
-	query := r.db.WithContext(ctx).Model(&model.DictItem{}).Where("tenant_id = ?", filter.TenantID)
+	query := r.db.WithContext(ctx).Model(&model.DictItem{})
 	if filter.DictTypeID > 0 {
 		query = query.Where("dict_type_id = ?", filter.DictTypeID)
 	}
@@ -141,7 +141,7 @@ func (r *GormItemRepository) List(ctx context.Context, filter ItemFilter) (ItemP
 func (r *GormItemRepository) Create(ctx context.Context, entry *Item) error {
 	row := model.DictItem{
 		SoftAuditBase: model.SoftAuditBase{AuditBase: model.AuditBase{
-			TenantID: entry.TenantID, CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
+			CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
 		}},
 		DictTypeID: entry.DictTypeID, Label: entry.Label, Value: entry.Value,
 		Color: entry.Color, Sort: entry.Sort, Status: entry.Status,
@@ -157,7 +157,7 @@ func (r *GormItemRepository) Create(ctx context.Context, entry *Item) error {
 
 func (r *GormItemRepository) Update(ctx context.Context, entry Item) error {
 	result := dictionaryDB(ctx, r.db).Model(&model.DictItem{}).
-		Where("id = ? AND tenant_id = ?", entry.ID, entry.TenantID).
+		Where("id = ?", entry.ID).
 		Updates(map[string]any{
 			"dict_type_id": entry.DictTypeID, "label": entry.Label, "value": entry.Value,
 			"color": entry.Color, "sort": entry.Sort, "status": entry.Status, "updated_by": entry.UpdatedBy,
@@ -171,8 +171,8 @@ func (r *GormItemRepository) Update(ctx context.Context, entry Item) error {
 	return nil
 }
 
-func (r *GormItemRepository) Delete(ctx context.Context, tenantID, id int64) error {
-	result := dictionaryDB(ctx, r.db).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&model.DictItem{})
+func (r *GormItemRepository) Delete(ctx context.Context, id int64) error {
+	result := dictionaryDB(ctx, r.db).Where("id = ?", id).Delete(&model.DictItem{})
 	if result.Error != nil {
 		return dictionaryError(result.Error)
 	}
@@ -182,13 +182,13 @@ func (r *GormItemRepository) Delete(ctx context.Context, tenantID, id int64) err
 	return nil
 }
 
-func (r *GormItemRepository) ListEnabledByCode(ctx context.Context, tenantID int64, code string) ([]Item, error) {
+func (r *GormItemRepository) ListEnabledByCode(ctx context.Context, code string) ([]Item, error) {
 	var rows []model.DictItem
-	// A left join distinguishes a missing type from an enabled type with no items in one snapshot.
+	// A left join distinguishes a missing type from an enabled type with no items in one snapshot
 	if err := dictionaryDB(ctx, r.db).Table("sys_dict_types AS t").Select("i.*").
-		Joins(`LEFT JOIN sys_dict_items AS i ON i.tenant_id = t.tenant_id AND i.dict_type_id = t.id
+		Joins(`LEFT JOIN sys_dict_items AS i ON i.dict_type_id = t.id
 			AND i.status = 'enabled' AND i.deleted_at IS NULL`).
-		Where("t.tenant_id = ? AND t.code = ? AND t.status = 'enabled' AND t.deleted_at IS NULL", tenantID, code).
+		Where("t.code = ? AND t.status = 'enabled' AND t.deleted_at IS NULL", code).
 		Order("i.sort, i.id").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -213,14 +213,14 @@ func dictionaryDB(ctx context.Context, db *gorm.DB) *gorm.DB {
 
 func toType(row model.DictType) Type {
 	return Type{
-		ID: row.ID, TenantID: row.TenantID, Code: row.Code, Name: row.Name, Status: row.Status,
+		ID: row.ID, Code: row.Code, Name: row.Name, Status: row.Status,
 		CreatedBy: row.CreatedBy, UpdatedBy: row.UpdatedBy, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 }
 
 func toItem(row model.DictItem) Item {
 	return Item{
-		ID: row.ID, TenantID: row.TenantID, DictTypeID: row.DictTypeID, Label: row.Label,
+		ID: row.ID, DictTypeID: row.DictTypeID, Label: row.Label,
 		Value: row.Value, Color: row.Color, Sort: row.Sort, Status: row.Status,
 		CreatedBy: row.CreatedBy, UpdatedBy: row.UpdatedBy, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}

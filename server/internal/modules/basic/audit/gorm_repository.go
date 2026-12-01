@@ -30,13 +30,12 @@ func (r *GormRepository) CreateBatch(ctx context.Context, entries []LogEntry) er
 }
 
 func (r *GormRepository) List(ctx context.Context, filter LogFilter) (LogPage, error) {
-	query := r.db.WithContext(ctx).Model(&model.SysLog{}).
-		Where("(sys_logs.tenant_id = ? OR sys_logs.tenant_id = 0)", filter.TenantID)
+	query := r.db.WithContext(ctx).Model(&model.SysLog{})
 	if !filter.Scope.All {
 		userCondition, userArgs := filter.Scope.ExistsUserCondition("sys_logs.user_id")
 		loginCondition, loginArgs := filter.Scope.UserCondition("scope_user")
 		// Use a semi-join so reused usernames cannot duplicate log rows.
-		loginMatch := "EXISTS (SELECT 1 FROM sys_users scope_user WHERE scope_user.username = sys_logs.username AND scope_user.tenant_id = sys_logs.tenant_id AND " + loginCondition + ")"
+		loginMatch := "EXISTS (SELECT 1 FROM sys_users scope_user WHERE scope_user.username = sys_logs.username AND " + loginCondition + ")"
 		switch filter.Type {
 		case TypeLogin:
 			query = query.Where(loginMatch, loginArgs...)

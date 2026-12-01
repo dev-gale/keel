@@ -24,14 +24,9 @@ const features = [
     desc: '操作 / 登录 / 请求三类同表 sys_logs，异步批量写入（32 条或 25ms），按类型分级保留。',
   },
   {
-    icon: '🏢',
-    title: '多租户 RLS',
-    desc: 'PostgreSQL 行级安全 24 张表 FORCE，每租户独立连接池经会话变量隔离，非应用层拼接。',
-  },
-  {
     icon: '⚡',
     title: '会话即时失效',
-    desc: 'security_version 版本号机制，改密 / 撤权 / 禁用租户即时失效旧令牌，无需等 TTL。',
+    desc: 'security_version 版本号机制，改密 / 撤权即时失效旧令牌，无需等 TTL。',
   },
 ];
 
@@ -58,7 +53,7 @@ const layers = [
           并原生提供 MCP Server / Agent Skills / llms.txt —— AI Agent 可以像人一样登录、查数据、做巡检。
         </p>
         <div class="keel-cta-row">
-          <a class="keel-btn keel-btn-primary" href="/keel/guide/getting-started/">5 分钟跑起来 →</a>
+          <a class="keel-btn keel-btn-primary" href="/keel/guide/getting-started/">快速开始</a>
           <a class="keel-btn keel-btn-ghost" href="/keel/preview/">查看界面</a>
         </div>
       </div>
@@ -143,7 +138,7 @@ const layers = [
     <!-- 快速开始 -->
     <section class="keel-section keel-section-alt">
       <div class="keel-wrap">
-        <h2>5 分钟跑起来</h2>
+        <h2>快速开始</h2>
         <p class="sub">Docker Compose 一条命令，或源码启动。</p>
         <div class="keel-quick">
           <div class="keel-quick-step">
@@ -157,14 +152,14 @@ const layers = [
             <span class="n">2</span>
             <div>
               <strong>启动</strong>
-              <pre>docker compose --env-file .env up -d</pre>
+              <pre>make compose-up</pre>
             </div>
           </div>
           <div class="keel-quick-step">
             <span class="n">3</span>
             <div>
               <strong>打开浏览器</strong>
-              <pre>http://localhost:8081   # 账号见 .env 的 ADMIN_USERNAME / ADMIN_PASSWORD</pre>
+              <pre>http://localhost:18081   # 账号见 .env 的 ADMIN_USERNAME / ADMIN_PASSWORD</pre>
             </div>
           </div>
         </div>

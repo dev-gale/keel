@@ -28,8 +28,7 @@ func DBError(err error) error {
 	return err
 }
 
-// ValidateIDs confirms that every id exists in the tenant-scoped table.
-func ValidateIDs(tx *gorm.DB, table string, tenant int64, ids []int64) error {
+func ValidateIDs(tx *gorm.DB, table string, ids []int64) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -41,7 +40,7 @@ func ValidateIDs(tx *gorm.DB, table string, tenant int64, ids []int64) error {
 		unique[id] = struct{}{}
 	}
 	var count int64
-	if err := tx.Table(table).Where("tenant_id = ? AND id IN ? AND deleted_at IS NULL", tenant, ids).Count(&count).Error; err != nil {
+	if err := tx.Table(table).Where("id IN ? AND deleted_at IS NULL", ids).Count(&count).Error; err != nil {
 		return err
 	}
 	if count != int64(len(unique)) {

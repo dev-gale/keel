@@ -54,7 +54,7 @@ func TestRefreshTokenConcurrencyAndReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user := model.User{TenantID: DefaultTenantID, Username: username, PasswordHash: hash, Nickname: "refresh test", Status: "enabled"}
+	user := model.User{Username: username, PasswordHash: hash, Nickname: "refresh test", Status: "enabled"}
 	if err := db.Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestRefreshTokenConcurrencyAndReplay(t *testing.T) {
 		LoginWindow: config.Duration{Duration: time.Minute}, PasswordMinLength: 12,
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	service, err := NewService(db, rdb, authConfig, config.Features{}, observability.NewMetrics(), logger)
+	service, err := NewService(db, rdb, authConfig, observability.NewMetrics(), logger)
 	if err != nil {
 		t.Fatal(err)
 	}

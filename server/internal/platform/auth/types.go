@@ -14,9 +14,6 @@ import (
 	tokenpkg "keel/server/internal/platform/auth/token"
 )
 
-// DefaultTenantID is the tenant that owns platform administration.
-const DefaultTenantID int64 = session.DefaultTenantID
-
 // MFA challenge kinds.
 const (
 	MFAChallengeVerify = mfa.MFAChallengeVerify

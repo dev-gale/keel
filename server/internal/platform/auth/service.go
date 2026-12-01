@@ -17,10 +17,8 @@ import (
 	"keel/server/internal/platform/auth/captcha"
 	"keel/server/internal/platform/auth/mfa"
 	"keel/server/internal/platform/auth/oidc"
-	"keel/server/internal/platform/auth/platform"
 	"keel/server/internal/platform/auth/session"
 	"keel/server/internal/platform/auth/token"
-	"keel/server/internal/platform/database"
 	"keel/server/internal/platform/observability"
 	"keel/server/internal/platform/outbox"
 	"keel/server/internal/platform/uow"
@@ -34,41 +32,34 @@ const mfaMaxFailures = mfa.MaxFailures
 // forwards everything else to the focused sub-services.
 type Service struct {
 	db        *gorm.DB
-	redis     *redis.Client
 	cfg       *config.AuthConfig
-	features  config.Features
 	tokens    *token.Manager
-	metrics   *observability.Metrics
 	logger    *slog.Logger
 	dummyHash string
 
 	sessions   *session.Service
 	captchas   *captcha.Service
 	mfa        *mfa.Service
-	platform   *platform.Service
 	identities *oidc.Identities
 }
 
-func NewService(db *gorm.DB, redisClient *redis.Client, cfg config.AuthConfig, features config.Features, metrics *observability.Metrics, logger *slog.Logger) (*Service, error) {
+func NewService(db *gorm.DB, redisClient *redis.Client, cfg config.AuthConfig, metrics *observability.Metrics, logger *slog.Logger) (*Service, error) {
 	dummyHash, err := HashPassword("not-a-real-password-123!")
 	if err != nil {
 		return nil, err
 	}
 	cfgPtr := &cfg
 	tokens := token.NewManager(cfg.HashSecret)
-	sessions := session.New(db, redisClient, cfgPtr, features, tokens, metrics, logger)
+	sessions := session.New(db, redisClient, cfgPtr, tokens, metrics, logger)
 	captchas := captcha.New(redisClient, cfgPtr, tokens, metrics)
 	mfaService := mfa.NewService(mfa.Deps{
 		DB: db, Redis: redisClient, Config: cfgPtr, Tokens: tokens,
 		Sessions: sessions, Revoker: sessions, Roles: sessions, Audit: sessions,
 		Failures: captchas, VerifyPassword: VerifyPassword,
 	})
-	platformService := platform.NewService(db, features, sessions)
-	sessions.UsePlatformProfiles(platformService)
 	return &Service{
-		db: db, redis: redisClient, cfg: cfgPtr, features: features,
-		tokens: tokens, metrics: metrics, logger: logger, dummyHash: dummyHash,
-		sessions: sessions, captchas: captchas, mfa: mfaService, platform: platformService,
+		db: db, cfg: cfgPtr, tokens: tokens, logger: logger, dummyHash: dummyHash,
+		sessions: sessions, captchas: captchas, mfa: mfaService,
 		identities: oidc.NewIdentities(db),
 	}, nil
 }
@@ -76,27 +67,8 @@ func NewService(db *gorm.DB, redisClient *redis.Client, cfg config.AuthConfig, f
 func (s *Service) Config() config.AuthConfig { return *s.cfg }
 
 func (s *Service) Login(ctx context.Context, username, password, captchaID, captchaCode, ip, userAgent, deviceName string) (*LoginResult, error) {
-	return s.LoginWithTenant(ctx, "", username, password, captchaID, captchaCode, ip, userAgent, deviceName)
-}
-
-func (s *Service) LoginWithTenant(ctx context.Context, tenantCode, username, password, captchaID, captchaCode, ip, userAgent, deviceName string) (*LoginResult, error) {
 	username = strings.TrimSpace(strings.ToLower(username))
-	tenantCode = strings.TrimSpace(strings.ToLower(tenantCode))
-	if tenantCode == "" {
-		tenantCode = "default"
-	}
-	var tenant model.Tenant
-	if err := s.db.WithContext(ctx).Where("code = ? AND status = 'enabled' AND (expires_at IS NULL OR expires_at > now())", tenantCode).First(&tenant).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrInvalidCredentials
-		}
-		return nil, err
-	}
-	if !s.features.TenantEnabled && tenant.ID != DefaultTenantID {
-		return nil, ErrInvalidCredentials
-	}
-	rateKey := tenantCode + ":" + username
-	if !s.captchas.Allowed(ctx, ip, rateKey) {
+	if !s.captchas.Allowed(ctx, ip, username) {
 		return nil, ErrLoginRateLimited
 	}
 	if !s.captchas.Verify(ctx, captchaID, captchaCode) {
@@ -104,7 +76,7 @@ func (s *Service) LoginWithTenant(ctx context.Context, tenantCode, username, pas
 	}
 
 	var user model.User
-	err := s.db.WithContext(ctx).Where("tenant_id = ? AND username = ?", tenant.ID, username).First(&user).Error
+	err := s.db.WithContext(ctx).Where("username = ?", username).First(&user).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		s.logger.Error("load login user", "error", err)
 		return nil, err
@@ -113,16 +85,16 @@ func (s *Service) LoginWithTenant(ctx context.Context, tenantCode, username, pas
 		if err != nil {
 			_ = VerifyPassword(password, s.dummyHash)
 		}
-		s.captchas.RecordFailure(ctx, ip, rateKey)
-		s.sessions.WriteLoginLog(ctx, tenant.ID, username, false, "invalid_credentials", ip, userAgent, nil)
+		s.captchas.RecordFailure(ctx, ip, username)
+		s.sessions.WriteLoginLog(ctx, username, false, "invalid_credentials", ip, userAgent, nil)
 		return nil, ErrInvalidCredentials
 	}
 	if user.Status != "enabled" {
-		s.captchas.RecordFailure(ctx, ip, rateKey)
-		s.sessions.WriteLoginLog(ctx, tenant.ID, username, false, "account_disabled", ip, userAgent, nil)
+		s.captchas.RecordFailure(ctx, ip, username)
+		s.sessions.WriteLoginLog(ctx, username, false, "account_disabled", ip, userAgent, nil)
 		return nil, ErrAccountDisabled
 	}
-	s.captchas.ClearFailures(ctx, ip, rateKey)
+	s.captchas.ClearFailures(ctx, ip, username)
 
 	return s.CompleteAuthentication(ctx, user, ip, userAgent, deviceName, "password")
 }
@@ -144,7 +116,7 @@ func (s *Service) CompleteAuthentication(ctx context.Context, user model.User, i
 		if err != nil {
 			return nil, err
 		}
-		s.sessions.WriteLoginLog(ctx, user.TenantID, user.Username, false, "mfa_"+challengeType, ip, userAgent, nil)
+		s.sessions.WriteLoginLog(ctx, user.Username, false, "mfa_"+challengeType, ip, userAgent, nil)
 		return &LoginResult{
 			MFARequired: true, MFAChallengeType: challengeType, MFAChallengeToken: challengeToken,
 		}, nil
@@ -173,11 +145,6 @@ func (s *Service) RevokeUsersSessions(ctx context.Context, userIDs []int64, reas
 	return err
 }
 
-func (s *Service) RevokeTenantSessions(ctx context.Context, tenantID int64, reason string) error {
-	_, err := s.sessions.RevokeTenantSessions(ctx, tenantID, reason)
-	return err
-}
-
 func (s *Service) HandleSessionPurge(ctx context.Context, event outbox.Event) error {
 	return s.sessions.HandlePurge(ctx, event)
 }
@@ -196,12 +163,11 @@ func (s *Service) RevokeSession(ctx context.Context, userID, sessionID int64) er
 	return s.sessions.RevokeSession(ctx, userID, sessionID)
 }
 
-func (s *Service) Profile(ctx context.Context, userID, tenantID int64, platformSession bool) (Profile, error) {
-	return s.sessions.Profile(ctx, userID, tenantID, platformSession)
+func (s *Service) Profile(ctx context.Context, userID int64) (Profile, error) {
+	return s.sessions.Profile(ctx, userID)
 }
 
 func (s *Service) ChangePassword(ctx context.Context, userID int64, oldPassword, newPassword string) error {
-	ctx = database.WithControl(ctx)
 	if err := ValidatePassword(newPassword, s.cfg.PasswordMinLength); err != nil {
 		return apperror.Invalid(err.Error())
 	}
@@ -274,10 +240,6 @@ func (s *Service) ResetMFA(ctx context.Context, userID int64) error {
 
 func (s *Service) SecurityInfo(ctx context.Context, userID int64) (SecurityInfo, error) {
 	return s.mfa.Security(ctx, userID)
-}
-
-func (s *Service) SwitchTenant(ctx context.Context, userID, currentSessionID, targetTenantID int64, ip, userAgent, deviceName string) (*LoginResult, error) {
-	return s.platform.SwitchTenant(ctx, userID, currentSessionID, targetTenantID, ip, userAgent, deviceName)
 }
 
 // UnlinkIdentity removes one external identity mapping. It works whether or not

@@ -24,7 +24,6 @@ var validKinds = map[string]struct{}{SessionPurgeRedis: {}, AuthzReload: {}, Dic
 
 type Event struct {
 	ID        int64
-	TenantID  int64
 	Kind      string
 	Payload   json.RawMessage
 	Attempts  int
@@ -35,9 +34,6 @@ type Event struct {
 }
 
 func (e Event) Validate() error {
-	if e.TenantID < 1 {
-		return fmt.Errorf("outbox: tenant_id must be positive")
-	}
 	if _, ok := validKinds[e.Kind]; !ok {
 		return fmt.Errorf("outbox: unsupported event kind %q", e.Kind)
 	}
@@ -65,8 +61,8 @@ func (r *Repository) Enqueue(ctx context.Context, event Event) error {
 		db = tx
 	}
 	return db.WithContext(ctx).Exec(`INSERT INTO outbox_events
-		(tenant_id, kind, payload, attempts, next_run_at, created_at)
-		VALUES (?, ?, ?::jsonb, 0, ?, now())`, event.TenantID, event.Kind, []byte(event.Payload), next).Error
+		(kind, payload, attempts, next_run_at, created_at)
+		VALUES (?, ?::jsonb, 0, ?, now())`, event.Kind, []byte(event.Payload), next).Error
 }
 
 type Store interface {
@@ -81,7 +77,7 @@ func (r *Repository) Claim(ctx context.Context, limit int) ([]Event, error) {
 	}
 	var events []Event
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Raw(`SELECT id, tenant_id, kind, payload, attempts, next_run_at, done_at, last_error, created_at
+		if err := tx.Raw(`SELECT id, kind, payload, attempts, next_run_at, done_at, last_error, created_at
 			FROM outbox_events WHERE done_at IS NULL AND next_run_at <= now()
 			ORDER BY id FOR UPDATE SKIP LOCKED LIMIT ?`, limit).Scan(&events).Error; err != nil {
 			return err

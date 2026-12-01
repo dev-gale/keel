@@ -19,12 +19,12 @@ func NewGormRepository(db *gorm.DB) *GormRepository {
 	return &GormRepository{db: db}
 }
 
-func (r *GormRepository) Options(ctx context.Context, tenantID int64, query options.Query) ([]options.View, error) {
-	return options.List(r.db.WithContext(ctx).Model(&model.Position{}), tenantID, query, []string{"code", "name"}, "sort ASC, id ASC")
+func (r *GormRepository) Options(ctx context.Context, query options.Query) ([]options.View, error) {
+	return options.List(r.db.WithContext(ctx).Model(&model.Position{}), query, []string{"code", "name"}, "sort ASC, id ASC")
 }
 
 func (r *GormRepository) List(ctx context.Context, filter Filter) (Page, error) {
-	query := r.db.WithContext(ctx).Model(&model.Position{}).Where("tenant_id = ?", filter.TenantID)
+	query := r.db.WithContext(ctx).Model(&model.Position{})
 	if filter.Keyword != "" {
 		like := "%" + filter.Keyword + "%"
 		query = query.Where("(code ILIKE ? OR name ILIKE ?)", like, like)
@@ -51,7 +51,7 @@ func (r *GormRepository) List(ctx context.Context, filter Filter) (Page, error) 
 func (r *GormRepository) Create(ctx context.Context, entry *Position) error {
 	row := model.Position{
 		SoftAuditBase: model.SoftAuditBase{AuditBase: model.AuditBase{
-			TenantID: entry.TenantID, CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
+			CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
 		}},
 		Code: entry.Code, Name: entry.Name, Sort: entry.Sort, Status: entry.Status,
 	}
@@ -68,7 +68,7 @@ func (r *GormRepository) Create(ctx context.Context, entry *Position) error {
 // endpoint answered 200 for updates that matched no row.
 func (r *GormRepository) Update(ctx context.Context, entry Position) error {
 	result := r.db.WithContext(ctx).Model(&model.Position{}).
-		Where("id = ? AND tenant_id = ?", entry.ID, entry.TenantID).
+		Where("id = ?", entry.ID).
 		Updates(map[string]any{
 			"code": entry.Code, "name": entry.Name, "sort": entry.Sort,
 			"status": entry.Status, "updated_by": entry.UpdatedBy,
@@ -76,22 +76,22 @@ func (r *GormRepository) Update(ctx context.Context, entry Position) error {
 	return database.DBError(result.Error)
 }
 
-func (r *GormRepository) CountAssignments(ctx context.Context, tenantID, positionID int64) (int64, error) {
+func (r *GormRepository) CountAssignments(ctx context.Context, positionID int64) (int64, error) {
 	var count int64
 	err := r.db.WithContext(ctx).Model(&model.UserPosition{}).
-		Where("position_id = ? AND tenant_id = ?", positionID, tenantID).Count(&count).Error
+		Where("position_id = ?", positionID).Count(&count).Error
 	return count, err
 }
 
 // Delete removes the row. A stale id is not an error, matching the legacy
 // endpoint which always answered 200.
-func (r *GormRepository) Delete(ctx context.Context, tenantID, id int64) error {
-	return database.DBError(r.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&model.Position{}).Error)
+func (r *GormRepository) Delete(ctx context.Context, id int64) error {
+	return database.DBError(r.db.WithContext(ctx).Where("id = ?", id).Delete(&model.Position{}).Error)
 }
 
 func toPosition(row model.Position) Position {
 	return Position{
-		ID: row.ID, TenantID: row.TenantID, Code: row.Code, Name: row.Name, Sort: row.Sort, Status: row.Status,
+		ID: row.ID, Code: row.Code, Name: row.Name, Sort: row.Sort, Status: row.Status,
 		CreatedBy: row.CreatedBy, UpdatedBy: row.UpdatedBy, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 }

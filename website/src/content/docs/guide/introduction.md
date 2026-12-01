@@ -4,7 +4,7 @@ description: Keel 的定位、它与 CRUD 代码生成器的区别，以及面�
 ---
 
 Keel（龙骨）是一套完整的开源中后台框架：Go + PostgreSQL 的后端、Umi Max + antd 的管理端，
-内置双 Token 认证、Casbin 三级授权、统一审计、应用层加密与多租户 RLS，
+采用单实例部署，内置双 Token 认证、Casbin 三级授权、组织数据范围、统一审计与应用层加密，
 并原生支持 MCP / Agent Skills / llms.txt 三件套。
 
 它同时面向两类用户：**人类开发者**和 **AI Agent**。
@@ -19,7 +19,7 @@ Keel（龙骨）是一套完整的开源中后台框架：Go + PostgreSQL 的后
 | 授权 | 角色 → 菜单，前后端各写一份 | Casbin 角色 → 菜单 → API 三级，策略热更新 |
 | 审计 | 只记操作日志，靠业务代码手写 | 统一 `sys_logs`，中间件自动记录请求与变更 |
 | 链路 | 内网明文 | ECDH + HKDF + AES-256-GCM 应用层加密 |
-| 多租户 | 每个查询手动加 `tenant_id` | PostgreSQL RLS + FORCE，连接级会话变量 |
+| 数据范围 | 能打开菜单就能读整表 | API 授权后，再按本人、组织树或自定义组织过滤 |
 | 可观测 | 只有日志 | Prometheus 直方图 + OTel 追踪 + 运维端点 |
 | AI 接入 | 无 | llms.txt + Skills + MCP Server |
 
@@ -28,8 +28,7 @@ Keel（龙骨）是一套完整的开源中后台框架：Go + PostgreSQL 的后
 **1. 安全边界在服务端，而不是在前端。**
 
 Access Token 是 256 bit 随机串，只存在 Redis；Refresh Token 存 PostgreSQL 且只存 HMAC-SHA256 哈希；
-会话有绝对上限、轮换代次与重放检测。用户改密、角色变更、租户禁用都会通过 `security_version`
-在下一次请求即时生效——没有"JWT 签名有效就放行"的灰色窗口。
+会话有绝对上限、轮换代次与重放检测。改密、撤权或禁用账号会撤销相关会话；用户 `security_version` 与会话状态共同约束旧令牌，不会仅因令牌曾经有效就放行。
 
 **2. 权限变更走事务后事件，不走"重启服务"。**
 
@@ -44,8 +43,7 @@ Access Token 是 256 bit 随机串，只存在 Redis；Refresh Token 存 Postgre
 
 **4. 明确的分层与单向依赖。**
 
-业务模块之间不互相 import，平台能力只被业务模块引用。新增一个模块的边界是"7 个文件 + 一次注册"，
-不是"改 4 个目录里的 40 个文件"。
+普通业务模块用窄接口接收依赖，仓储、服务、处理器和路由归属各自的模块。新增模块只接入所属域的装配清单；表结构、菜单与 API 登记随模块迁移交付。
 
 ## 三件套卖点
 
@@ -79,7 +77,7 @@ Access Token 是 256 bit 随机串，只存在 Redis；Refresh Token 存 Postgre
 
 **适合你，如果：**
 
-- 要做一套会被长期维护的企业内部系统，需要审计、权限、多租户这些"必须有但不性感"的能力
+- 要做一套会被长期维护的企业内部系统，需要审计、角色授权和组织数据范围
 - 团队使用 Go，希望业务代码集中在一个模块目录内，而不是散落在 handler / service / dao 三棵树上
 - 希望把 AI Agent 当作一等公民接入：让它自己发现接口、读技能、调只读工具做巡检
 - 需要可验证的安全语义：会话能被真正撤销，权限变更能被证明生效
@@ -105,7 +103,7 @@ Access Token 是 256 bit 随机串，只存在 Redis；Refresh Token 存 Postgre
 
 ## 下一步
 
-- 想在五分钟内跑起来：[快速开始](/keel/guide/getting-started/)
+- 想部署第一个实例：[快速开始](/keel/guide/getting-started/)
 - 想理解目录为什么这么分：[目录与模块边界](/keel/guide/structure/)
 - 想照着写第一个模块：[新增一个业务模块](/keel/guide/add-module/)
 - 想看源码：[github.com/dev-gale/keel](https://github.com/dev-gale/keel)

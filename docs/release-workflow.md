@@ -134,9 +134,9 @@ cd /tmp/keel-export && go build ./server/... && cd frontend && npm ci && npm run
 
 | 项 | 值 |
 | --- | --- |
-| 常驻分支 | `main`、`develop`、`release/0.3` |
-| 已发布 | `v0.3.1`（最新）、`v0.3.0`（首个开源版本），均有 GitHub Release |
-| 后端迁移 | 000001–000015（`000015` 导航种子迁移已上线） |
+| 常驻分支 | `main`、`develop`、`release/0.4` |
+| 已发布 | `v0.4.0`（最新，单实例基线）、`v0.3.1`、`v0.3.0`，均有 GitHub Release |
+| 后端迁移 | 仅 `000016_single_instance_baseline`（后续从 `000017` 起；`000001–000015` 由旧 tag 保留） |
 | 发布仓 | `~/code/keel-publish`（脱敏内容 + 连续历史，`main`/`develop` 受保护） |
 | 待补 | `.github/`（workflow 需 `workflow` scope；Issue/PR 模板可直接加） |
 

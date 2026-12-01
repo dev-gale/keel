@@ -1,0 +1,114 @@
+# Keel OpenAPI fragment. Entry point: ../openapi.yaml
+paths:
+  /files:
+    get:
+      tags: [Files]
+      summary: 文件列表
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/ListPage"
+        - $ref: "./common.yaml#/components/parameters/ListPageSize"
+        - { name: keyword, in: query, description: 原始文件名模糊匹配, schema: { type: string } }
+        - { name: file_type, in: query, description: 文件类型精确匹配, schema: { type: string } }
+        - { name: source, in: query, description: 来源精确匹配, schema: { type: string } }
+        - { name: provider, in: query, description: 存储提供方精确匹配, schema: { type: string } }
+        - { name: scan_status, in: query, description: 扫描状态精确匹配, schema: { type: string } }
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+    post:
+      tags: [Files]
+      summary: 上传文件（multipart/form-data）
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                source: { type: string, enum: [user_upload] }
+                biz_type: { type: string }
+                biz_id: { type: string }
+      responses:
+        "201": { $ref: "./common.yaml#/components/responses/OK" }
+  /files/{id}/download-ticket:
+    parameters:
+      - $ref: "./common.yaml#/components/parameters/Id"
+    post:
+      tags: [Files]
+      summary: 为通过安全扫描的文件签发有效期 60 秒的一次性下载票据
+      responses:
+        "200":
+          description: 票据位于响应信封的 data.ticket 字段
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [ticket]
+                    properties:
+                      ticket: { type: string }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "403": { description: 无下载权限 }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+  /files/{id}/download:
+    parameters:
+      - $ref: "./common.yaml#/components/parameters/Id"
+    get:
+      tags: [Files]
+      security: []
+      summary: 消费一次性票据并流式下载文件
+      parameters:
+        - { name: ticket, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Binary file; only files with scan_status=clean can be downloaded
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+  /files/rescan-all:
+    post:
+      tags: [Files]
+      summary: Re-queue all active files in this instance for security scanning (all-scope administrators only)
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+        "403": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+  /files/{id}/rescan:
+    parameters:
+      - $ref: "./common.yaml#/components/parameters/Id"
+    post:
+      tags: [Files]
+      summary: Re-queue a file for security scanning
+      responses:
+        "200":
+          description: Updated file metadata
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/File" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+components:
+  schemas:
+    File:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        original_name: { type: string }
+        mime: { type: string }
+        size_bytes: { type: integer, format: int64 }
+        sha256: { type: string }
+        file_type: { type: string, enum: [image, document, media, archive, other] }
+        source: { type: string, enum: [user_upload, system_generated, import, job_output] }
+        provider: { type: string }
+        scan_status: { type: string, enum: [pending_scan, scanning, clean, infected, failed] }
+        scan_engine: { type: string }
+        scan_signature_version: { type: string }
+        scanned_at: { type: string, format: date-time, nullable: true }
+        scan_duration_ms: { type: integer, format: int64 }
+        scan_result: { type: string }
+        scan_error: { type: string }
+        scan_attempts: { type: integer }
+        created_at: { type: string, format: date-time }

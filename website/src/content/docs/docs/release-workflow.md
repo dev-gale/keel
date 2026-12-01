@@ -168,14 +168,8 @@ go build ./server/... && cd frontend && npm ci && npm run typecheck
 
 第 3 步要人工确认 `docs/` 下只有面向外部的文档，内部计划类文档不应进入快照。第 1 步的输出应全部为空值或 `CHANGE_ME` 形式的占位符。
 
-## 当前状态
+## 部署契约
 
-| 项 | 值 |
-| --- | --- |
-| 常驻分支 | `main`、`develop`、`release/0.3` |
-| 已发布 | `v0.3.1`、`v0.3.0`（首个开源版本），均有 GitHub Release |
-| 后端迁移 | `000001`–`000015` |
-| 前端版本 | `0.3.1` |
-| 待补 | `.github/`（workflow 需 `workflow` scope；Issue/PR 模板可直接添加） |
+当前开发版以 `000016_single_instance_baseline` 初始化新空库。发布时先完成独立迁移，再启动新版 API；前后端以同一套接口契约发布。历史发布记录见 [GitHub Releases](https://github.com/dev-gale/keel/releases)。
 
 相关页面：[数据库迁移](/keel/docs/migrations/)、[更新日志](/keel/docs/changelog/)、[脚本与命令](/keel/docs/scripts/)。

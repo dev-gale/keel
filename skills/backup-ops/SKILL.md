@@ -5,11 +5,11 @@ description: 使用仓库的 PostgreSQL 备份、隔离恢复校验与恢复脚�
 
 # PostgreSQL 备份与恢复
 
-在仓库根目录执行以下命令。使用与数据库版本兼容的 `pg_dump`、`pg_restore`、`psql`，通过运行环境注入 DSN。
+在仓库根目录执行以下命令。仅处理基于 `000016_single_instance_baseline` 安装的新实例归档；不要将恢复当作旧库升级或数据合并。使用兼容版本的 `pg_dump`、`pg_restore`、`psql`，向各命令独立注入维护凭据。
 
 ## 1. 生成备份
 
-为备份进程设置 `DATABASE_DSN`，运行与运维任务相同的仓库脚本。
+为备份进程单独设置 `BACKUP_DATABASE_DSN`，使用当前新实例的 `keel_migrator` 普通连接串（不带 `x-migrations-*`）。不要向 API 提供维护凭据。
 
 ```bash
 make backup
@@ -19,7 +19,7 @@ make backup
 
 ## 2. 在隔离库验证恢复
 
-配置 `VERIFY_ADMIN_DSN` 指向可创建临时数据库的维护连接，然后使用真实归档路径运行。
+配置 `VERIFY_ADMIN_DSN` 指向隔离 PostgreSQL 的 `postgres` 维护库，角色须能创建和删除临时库；使用实际的归档路径。
 
 ```bash
 make verify-restore FILE=backups/postgres-YYYYMMDD-HHMMSS.dump
@@ -29,7 +29,7 @@ make verify-restore FILE=backups/postgres-YYYYMMDD-HHMMSS.dump
 
 ## 3. 执行恢复与检查
 
-完成隔离校验、确认目标与恢复窗口后，为命令设置 `RESTORE_DATABASE_DSN`。脚本会覆盖目标库中匹配的对象，交互输入 `RESTORE` 前核对目标。
+完成隔离校验后，准备另一个已初始化角色和 schema、但未执行迁移的空库。以该库 `keel_migrator` 的普通 PostgreSQL URL 设置 `RESTORE_DATABASE_DSN`。交互输入 `RESTORE` 前核对目标，绝不指向现有实例。
 
 ```bash
 make restore FILE=backups/postgres-YYYYMMDD-HHMMSS.dump

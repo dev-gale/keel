@@ -1,0 +1,142 @@
+# Keel OpenAPI fragment. Entry point: ../openapi.yaml
+paths:
+  /auth/mfa/challenge:
+    get:
+      tags: [Auth]
+      security: []
+      summary: Read pending MFA challenge from HttpOnly cookie
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+  /auth/mfa/setup:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Start TOTP enrollment for an enrollment challenge
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+  /auth/mfa/confirm:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Confirm TOTP enrollment and issue a session
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+  /auth/mfa/enroll/setup:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Prepare a TOTP secret using an enrollment challenge
+      description: Uses the HttpOnly keel_mfa cookie when challenge_token is omitted.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                challenge_token: { type: string }
+      responses:
+        "200":
+          description: TOTP setup payload
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer, example: 0 }
+                  message: { type: string }
+                  data: { $ref: "#/components/schemas/MFASetup" }
+                  request_id: { type: string }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+  /auth/mfa/enroll/confirm:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Activate TOTP using an enrollment challenge and issue a session
+      description: Uses the HttpOnly keel_mfa cookie when challenge_token is omitted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                challenge_token: { type: string }
+                code: { type: string }
+      responses:
+        "200":
+          description: New session, with recovery codes shown once in data.recovery_codes
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "./auth.yaml#/components/schemas/LoginEnvelope" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+        "429": { $ref: "./common.yaml#/components/responses/TooManyRequests" }
+  /auth/mfa/verify:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Verify TOTP challenge and issue a session
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+  /auth/mfa/recovery:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Verify a single-use MFA recovery code
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+  /auth/security:
+    get:
+      tags: [Auth]
+      summary: Current account MFA and external identity security state
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+  /auth/account/mfa/confirm:
+    post:
+      tags: [Auth]
+      summary: Activate TOTP for the current account and revoke existing sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        "200":
+          description: Recovery codes shown once. Sign in again after saving them.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: integer, example: 0 }
+                  message: { type: string }
+                  data:
+                    type: object
+                    required: [recovery_codes, re_login_required]
+                    properties:
+                      recovery_codes: { type: array, items: { type: string } }
+                      re_login_required: { type: boolean, const: true }
+                  request_id: { type: string }
+        "401": { $ref: "./common.yaml#/components/responses/Unauthorized" }
+        "409": { $ref: "./common.yaml#/components/responses/Conflict" }
+components:
+  schemas:
+    MFASetup:
+      type: object
+      required: [secret, otpauth_url]
+      properties:
+        secret: { type: string }
+        otpauth_url: { type: string, format: uri }

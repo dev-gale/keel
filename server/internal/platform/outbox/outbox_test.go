@@ -33,7 +33,7 @@ func (s *fakeStore) MarkFailure(_ context.Context, _ int64, _ error, next time.T
 }
 
 func TestWorkerRetriesFailedEvent(t *testing.T) {
-	store := &fakeStore{events: []Event{{ID: 7, TenantID: 1, Kind: AuthzReload, Payload: json.RawMessage(`{}`)}}}
+	store := &fakeStore{events: []Event{{ID: 7, Kind: AuthzReload, Payload: json.RawMessage(`{}`)}}}
 	w := NewWorker(store, map[string]Handler{AuthzReload: func(context.Context, Event) error { return errors.New("temporary") }}, WorkerOptions{Interval: time.Second})
 	if err := w.RunOnce(context.Background()); err != nil {
 		t.Fatal(err)
@@ -44,7 +44,7 @@ func TestWorkerRetriesFailedEvent(t *testing.T) {
 }
 
 func TestWorkerMarksSuccessfulEventDone(t *testing.T) {
-	store := &fakeStore{events: []Event{{ID: 8, TenantID: 1, Kind: DictInvalidate, Payload: json.RawMessage(`{}`)}}}
+	store := &fakeStore{events: []Event{{ID: 8, Kind: DictInvalidate, Payload: json.RawMessage(`{}`)}}}
 	w := NewWorker(store, map[string]Handler{DictInvalidate: func(context.Context, Event) error { return nil }}, WorkerOptions{Interval: time.Second})
 	if err := w.RunOnce(context.Background()); err != nil {
 		t.Fatal(err)

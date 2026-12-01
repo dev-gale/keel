@@ -28,7 +28,7 @@ func scopeJobs(query *gorm.DB, filter Filter) *gorm.DB {
 }
 
 func (r *GormRepository) List(ctx context.Context, filter Filter) (Page, error) {
-	query := scopeJobs(r.db.WithContext(ctx).Model(&model.Job{}).Where("sys_jobs.tenant_id = ?", filter.TenantID), filter)
+	query := scopeJobs(r.db.WithContext(ctx).Model(&model.Job{}), filter)
 	if filter.Name != "" {
 		query = query.Where("sys_jobs.name ILIKE ?", "%"+filter.Name+"%")
 	}
@@ -50,18 +50,18 @@ func (r *GormRepository) List(ctx context.Context, filter Filter) (Page, error) 
 	return Page{Items: items, Total: total}, nil
 }
 
-func (r *GormRepository) Get(ctx context.Context, tenantID, id int64) (Task, error) {
+func (r *GormRepository) Get(ctx context.Context, id int64) (Task, error) {
 	var row model.Job
-	if err := r.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).First(&row).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&row).Error; err != nil {
 		return Task{}, jobError(err)
 	}
 	return toTask(row), nil
 }
 
-func (r *GormRepository) GetScoped(ctx context.Context, tenantID, id int64, filter Filter) (Task, error) {
+func (r *GormRepository) GetScoped(ctx context.Context, id int64, filter Filter) (Task, error) {
 	var row model.Job
 	query := scopeJobs(r.db.WithContext(ctx).Model(&model.Job{}).
-		Where("sys_jobs.id = ? AND sys_jobs.tenant_id = ?", id, tenantID), filter)
+		Where("sys_jobs.id = ?", id), filter)
 	if err := query.First(&row).Error; err != nil {
 		return Task{}, jobError(err)
 	}
@@ -71,7 +71,7 @@ func (r *GormRepository) GetScoped(ctx context.Context, tenantID, id int64, filt
 func (r *GormRepository) Create(ctx context.Context, entry *Task) error {
 	row := model.Job{
 		SoftAuditBase: model.SoftAuditBase{AuditBase: model.AuditBase{
-			TenantID: entry.TenantID, CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
+			CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
 		}},
 		Name: entry.Name, JobType: entry.JobType, TargetKey: entry.TargetKey, ParamsJSON: entry.ParamsJSON,
 		CronExpr: entry.CronExpr, TimeoutSeconds: entry.TimeoutSeconds, Status: entry.Status,
@@ -86,7 +86,7 @@ func (r *GormRepository) Create(ctx context.Context, entry *Task) error {
 }
 
 func (r *GormRepository) Update(ctx context.Context, entry Task) error {
-	result := r.db.WithContext(ctx).Model(&model.Job{}).Where("id = ? AND tenant_id = ?", entry.ID, entry.TenantID).
+	result := r.db.WithContext(ctx).Model(&model.Job{}).Where("id = ?", entry.ID).
 		Updates(map[string]any{
 			"name": entry.Name, "job_type": entry.JobType, "target_key": entry.TargetKey,
 			"params_json": entry.ParamsJSON, "cron_expr": entry.CronExpr,
@@ -101,8 +101,8 @@ func (r *GormRepository) Update(ctx context.Context, entry Task) error {
 	return nil
 }
 
-func (r *GormRepository) Delete(ctx context.Context, tenantID, id int64) error {
-	result := r.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&model.Job{})
+func (r *GormRepository) Delete(ctx context.Context, id int64) error {
+	result := r.db.WithContext(ctx).Where("id = ?", id).Delete(&model.Job{})
 	if result.Error != nil {
 		return jobError(result.Error)
 	}
@@ -112,8 +112,8 @@ func (r *GormRepository) Delete(ctx context.Context, tenantID, id int64) error {
 	return nil
 }
 
-func (r *GormRepository) SetStatus(ctx context.Context, tenantID, id int64, status string, actorID int64) (int64, error) {
-	result := r.db.WithContext(ctx).Model(&model.Job{}).Where("id = ? AND tenant_id = ?", id, tenantID).
+func (r *GormRepository) SetStatus(ctx context.Context, id int64, status string, actorID int64) (int64, error) {
+	result := r.db.WithContext(ctx).Model(&model.Job{}).Where("id = ?", id).
 		Updates(map[string]any{"status": status, "updated_by": actorID})
 	if result.Error != nil {
 		return 0, jobError(result.Error)
@@ -135,8 +135,8 @@ func (r *GormRepository) ListEnabled(ctx context.Context) ([]Task, error) {
 
 func (r *GormRepository) CreateRun(ctx context.Context, run *Run) error {
 	row := model.JobRun{
-		Base:     model.Base{CreatedAt: time.Now()},
-		TenantID: run.TenantID, JobID: run.JobID, JobName: run.JobName, TriggerType: run.TriggerType,
+		Base:  model.Base{CreatedAt: time.Now()},
+		JobID: run.JobID, JobName: run.JobName, TriggerType: run.TriggerType,
 		ScheduledAt: run.ScheduledAt, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
 		Status: run.Status, DurationMS: run.DurationMS, ErrorMessage: run.ErrorMessage, RequestID: run.RequestID,
 	}
@@ -156,7 +156,7 @@ func (r *GormRepository) UpdateRun(ctx context.Context, run Run) error {
 
 func (r *GormRepository) ListRuns(ctx context.Context, filter RunFilter) (RunPage, error) {
 	query := r.db.WithContext(ctx).Model(&model.JobRun{}).
-		Where("tenant_id = ? AND job_id = ?", filter.TenantID, filter.JobID)
+		Where("job_id = ?", filter.JobID)
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
 		return RunPage{}, err
@@ -172,9 +172,9 @@ func (r *GormRepository) ListRuns(ctx context.Context, filter RunFilter) (RunPag
 	return RunPage{Items: items, Total: total}, nil
 }
 
-func (r *GormRepository) GetRun(ctx context.Context, tenantID, id int64) (Run, error) {
+func (r *GormRepository) GetRun(ctx context.Context, id int64) (Run, error) {
 	var row model.JobRun
-	if err := r.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).First(&row).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&row).Error; err != nil {
 		return Run{}, jobError(err)
 	}
 	return toRun(row), nil
@@ -182,7 +182,7 @@ func (r *GormRepository) GetRun(ctx context.Context, tenantID, id int64) (Run, e
 
 func toTask(row model.Job) Task {
 	return Task{
-		ID: row.ID, TenantID: row.TenantID, Name: row.Name, JobType: row.JobType, TargetKey: row.TargetKey,
+		ID: row.ID, Name: row.Name, JobType: row.JobType, TargetKey: row.TargetKey,
 		ParamsJSON: row.ParamsJSON, CronExpr: row.CronExpr, TimeoutSeconds: row.TimeoutSeconds,
 		Status: row.Status, CreatedBy: row.CreatedBy, UpdatedBy: row.UpdatedBy,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
@@ -191,7 +191,7 @@ func toTask(row model.Job) Task {
 
 func toRun(row model.JobRun) Run {
 	return Run{
-		ID: row.ID, TenantID: row.TenantID, JobID: row.JobID, JobName: row.JobName,
+		ID: row.ID, JobID: row.JobID, JobName: row.JobName,
 		TriggerType: row.TriggerType, ScheduledAt: row.ScheduledAt, StartedAt: row.StartedAt,
 		FinishedAt: row.FinishedAt, Status: row.Status, DurationMS: row.DurationMS,
 		ErrorMessage: row.ErrorMessage, RequestID: row.RequestID, CreatedAt: row.CreatedAt,

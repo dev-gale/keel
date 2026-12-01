@@ -49,7 +49,7 @@ func (s *Service) ScanFile(ctx context.Context, fileID int64) (*Record, error) {
 		return nil, err
 	}
 	s.recordScanMetric(result.Status)
-	return s.Get(context.WithoutCancel(ctx), record.TenantID, record.ID)
+	return s.Get(context.WithoutCancel(ctx), record.ID)
 }
 
 // ProcessPending scans up to limit pending files.
@@ -95,11 +95,11 @@ func (s *Service) ProcessPending(ctx context.Context, limit int) (ScanBatchResul
 }
 
 // Rescan queues one file for a fresh scan.
-func (s *Service) Rescan(ctx context.Context, tenantID, fileID, actorID int64) (*Record, error) {
+func (s *Service) Rescan(ctx context.Context, fileID, actorID int64) (*Record, error) {
 	if !s.cfg.ScanEnabled {
 		return nil, scanDisabled()
 	}
-	existing, err := s.repo.Get(ctx, tenantID, fileID)
+	existing, err := s.repo.Get(ctx, fileID)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +109,7 @@ func (s *Service) Rescan(ctx context.Context, tenantID, fileID, actorID int64) (
 	if existing.ScanStatus == ScanRunning {
 		return nil, scanRunningErr()
 	}
-	affected, err := s.repo.ResetForRescan(ctx, tenantID, fileID, actorID)
+	affected, err := s.repo.ResetForRescan(ctx, fileID, actorID)
 	if err != nil {
 		return nil, err
 	}
@@ -121,15 +121,15 @@ func (s *Service) Rescan(ctx context.Context, tenantID, fileID, actorID int64) (
 			s.logger.Warn("inline file rescan failed", "file_id", fileID, "error", err)
 		}
 	}
-	return s.Get(ctx, tenantID, fileID)
+	return s.Get(ctx, fileID)
 }
 
-// RescanAll queues every active file of the tenant.
-func (s *Service) RescanAll(ctx context.Context, tenantID, actorID int64) (int64, error) {
+// RescanAll queues every active file.
+func (s *Service) RescanAll(ctx context.Context, actorID int64) (int64, error) {
 	if !s.cfg.ScanEnabled {
 		return 0, scanDisabled()
 	}
-	return s.repo.ResetAllForRescan(ctx, tenantID, actorID)
+	return s.repo.ResetAllForRescan(ctx, actorID)
 }
 
 func (s *Service) markScanFailure(ctx context.Context, record *Record, scanErr error) {

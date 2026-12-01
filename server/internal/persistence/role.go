@@ -11,15 +11,13 @@ type Role struct {
 func (Role) TableName() string { return "sys_roles" }
 
 type RoleMenu struct {
-	TenantID int64 `gorm:"primaryKey"`
-	RoleID   int64 `gorm:"primaryKey"`
-	MenuID   int64 `gorm:"primaryKey"`
+	RoleID int64 `gorm:"primaryKey"`
+	MenuID int64 `gorm:"primaryKey"`
 }
 
 type RoleOrg struct {
-	TenantID int64 `gorm:"primaryKey"`
-	RoleID   int64 `gorm:"primaryKey"`
-	OrgID    int64 `gorm:"primaryKey"`
+	RoleID int64 `gorm:"primaryKey"`
+	OrgID  int64 `gorm:"primaryKey"`
 }
 
 func (RoleOrg) TableName() string { return "sys_role_orgs" }

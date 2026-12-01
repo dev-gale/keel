@@ -17,7 +17,7 @@ cd server && gofmt -l . && go vet ./... && go test ./...
 cd frontend && npm run typecheck && npm run lint && npm run build
 ```
 
-集成测试需要环境变量：`TEST_DATABASE_DSN`、`TEST_RUNTIME_DATABASE_DSN`、`TEST_REDIS_ADDR`（缺省时自动跳过）。
+集成测试需要独立的 PostgreSQL 和 Redis。用 `TEST_DATABASE_DSN` 指定可建临时库的测试连接，用 `TEST_REDIS_ADDR` 指定专用 Redis；不要使用开发或生产实例。缺少相应环境变量的用例会跳过。
 
 ## 代码约定
 
@@ -25,6 +25,15 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 - 数据库变更一律版本化 SQL 迁移（`server/migrations/`），禁止 AutoMigrate
 - 不引入 JWT；认证为不透明双 Token（Access 内存 + Refresh HttpOnly Cookie）
 - 前端遵循现有 antd v6 / pro-components 组件规范，公共组件优先复用 `src/components/`
+
+## 模块协作
+
+- 普通业务变更在所属模块目录内完成：后端维护 DTO、仓储、服务、路由和模块测试；前端维护对应页面、请求与类型。公共请求传输和会话协议不放模块逻辑。
+- 给现有模块加普通业务接口，不改 `app.Run`。新增模块只改所属域的显式装配入口；顶层装配、鉴权分组或共享中间件改变时，由相关维护者共同评审。
+- 新增菜单、API 和授权关系时，随功能提交独立的 SQL up/down 迁移，不改已冻结的基线。同一编号只有一对文件；合并负责人按目标分支的合入顺序协调编号。新增迁移的编号必须大于目标分支的最大版本。
+- API 定义写在对应的 OpenAPI 模块片段里。改动公共接口（例如角色或职位选项）时，请同时验证依赖它的页面与角色授权；单独检查路由存在并不能证明角色有权调用。
+
+合入前，把 `<目标分支>` 换成最新的目标分支引用，运行 `bash scripts/check-migrations.sh <目标分支>` 检查编号和配对。不传引用时只检查当前工作树的命名和配对。
 
 ## 提交信息
 

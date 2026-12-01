@@ -7,15 +7,14 @@ app:
   shutdown_timeout: 10s
 
 database:
-  # 口令必须通过环境变量注入：RUNTIME_DATABASE_DSN（或直接配到本文件，但不要提交真实口令）
-  runtime_dsn: "postgres://keel_runtime@127.0.0.1:5439/keel?sslmode=disable"
-  dsn: "postgres://vainback@127.0.0.1:5439/keel?sslmode=disable"
+  # DATABASE_DSN 注入 keel_app 凭据；迁移不读取此文件。
+  dsn: "postgres://keel_app@127.0.0.1:55432/keel_single?sslmode=disable"
   max_open_conns: 20
   max_idle_conns: 10
   conn_max_lifetime: 1h
 
 redis:
-  addr: "127.0.0.1:6379"
+  addr: "127.0.0.1:56379"
   password: ""
   db: 0
 
@@ -51,12 +50,9 @@ admin:
   # 必填：通过 ADMIN_PASSWORD 注入（至少 12 位且满足复杂度）
   password: ""
 
-features:
-  tenant_enabled: true
-
 storage:
   default_provider: "local"
-  local_root: "./data/uploads"
+  local_root: "./data/keel-single/uploads"
   max_upload_mb: 20
   qiniu:
     access_key: ""
@@ -92,4 +88,3 @@ observability:
   otel_sample_rate: 1.0
   otel_timeout: 10s
   pprof_addr: "127.0.0.1:6060"
-  otel_endpoint: ""

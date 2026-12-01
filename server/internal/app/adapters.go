@@ -54,8 +54,8 @@ func (a policyReloaderAdapter) Reload(ctx context.Context, notify bool) error {
 	return a.authz.Reload(ctx, notify)
 }
 
-func (a policyReloaderAdapter) EnqueueReload(ctx context.Context, tenantID int64) error {
-	return a.authz.EnqueueReload(ctx, tenantID)
+func (a policyReloaderAdapter) EnqueueReload(ctx context.Context) error {
+	return a.authz.EnqueueReload(ctx)
 }
 
 // passwordAdapter bridges the auth password helpers onto the system port.
@@ -76,16 +76,6 @@ func (a passwordAdapter) ValidatePassword(password string, minLength int) error 
 }
 
 func (a passwordAdapter) MinLength() int { return a.minLength }
-
-// tenantRevokerAdapter bridges tenant-wide session revocation onto the
-// tenant submodule port.
-type tenantRevokerAdapter struct {
-	auth *auth.Service
-}
-
-func (a tenantRevokerAdapter) RevokeTenantSessions(ctx context.Context, tenantID int64, reason string) error {
-	return a.auth.RevokeTenantSessions(ctx, tenantID, reason)
-}
 
 // mfaResetterAdapter bridges the auth MFA reset onto the system port.
 type mfaResetterAdapter struct {

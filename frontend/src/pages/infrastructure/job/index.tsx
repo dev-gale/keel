@@ -18,8 +18,9 @@ import { errorMessage } from '@/utils/error';
 import { STATUS_ENUM } from '@/constants/status';
 import { MODAL_MAX_WIDTH, MODAL_TOP, modalWidthFor } from '@/constants/modalWidth';
 import { formLabelWidth } from '@/utils/formLabelWidth';
-import { apiRequest, type PageData } from '@/services/request';
-import type { Job, JobRun } from '@/services/types';
+import {
+  deleteJob, listJobRuns, listJobs, saveJob, triggerJob, updateJobStatus, type Job, type JobInput, type JobRun,
+} from '@/services/infrastructure/job';
 
 const columns: ProColumns<Job>[] = [
   { title: '名称', dataIndex: 'name', width: 180 },
@@ -86,7 +87,7 @@ export default function JobPage() {
       table={{
         actionRef,
         toolBarRender: () => [
-          <ModalForm
+          <ModalForm<JobInput>
             key="create"
             title="新建任务"
             layout="horizontal"
@@ -103,7 +104,7 @@ export default function JobPage() {
             trigger={<Button type="primary" icon={<PlusOutlined />}>新建任务</Button>}
             onFinish={async (values) => {
               try {
-                await apiRequest('/jobs', { method: 'POST', body: values });
+                await saveJob(values);
                 message.success(`已创建任务「${values.name}」`);
                 actionRef.current?.reload();
                 return true;
@@ -130,7 +131,7 @@ export default function JobPage() {
                 cancelText="取消"
                 onConfirm={async () => {
                   try {
-                    await apiRequest(`/jobs/${record.id}/trigger`, { method: 'POST' });
+                    await triggerJob(record.id);
                     message.success('已触发');
                     actionRef.current?.reload();
                   } catch (error) {
@@ -150,7 +151,7 @@ export default function JobPage() {
                 onClick={async () => {
                   const next = record.status === 'enabled' ? 'disabled' : 'enabled';
                   try {
-                    await apiRequest(`/jobs/${record.id}/status`, { method: 'PUT', body: { status: next } });
+                    await updateJobStatus(record.id, next);
                     message.success('状态已更新');
                     actionRef.current?.reload();
                   } catch (error) {
@@ -173,7 +174,7 @@ export default function JobPage() {
                 title="删除该任务？"
                 onConfirm={async () => {
                   try {
-                    await apiRequest(`/jobs/${record.id}`, { method: 'DELETE' });
+                    await deleteJob(record.id);
                     message.success(`已删除任务「${record.name}」`);
                     actionRef.current?.reload();
                   } catch (error) {
@@ -196,7 +197,7 @@ export default function JobPage() {
               name: (value) => (typeof value === 'string' ? value.trim() : ''),
             },
           );
-          const data = await apiRequest<PageData<Job>>(`/jobs?${query}`);
+          const data = await listJobs(query);
           return { data: data.items, total: data.total, success: true };
         },
         pagination: { defaultPageSize: 20 },
@@ -213,7 +214,7 @@ export default function JobPage() {
         {runsJob ? <RunTable job={runsJob} /> : null}
       </Drawer>
       {editingJob && (
-        <ModalForm
+        <ModalForm<JobInput>
           open
           title="编辑任务"
           initialValues={editingJob}
@@ -233,7 +234,7 @@ export default function JobPage() {
           }}
           onFinish={async (values) => {
             try {
-              await apiRequest(`/jobs/${editingJob.id}`, { method: 'PUT', body: values });
+              await saveJob(values, editingJob.id);
               message.success(`已保存任务「${values.name}」`);
               actionRef.current?.reload();
               return true;
@@ -281,7 +282,7 @@ function RunTable({ job }: { job: Job }) {
           page: String(params.current ?? 1),
           page_size: String(params.pageSize ?? 10),
         });
-        const data = await apiRequest<PageData<JobRun>>(`/jobs/${job.id}/runs?${query}`);
+        const data = await listJobRuns(job.id, query);
         return { data: data.items, total: data.total, success: true };
       }}
     />

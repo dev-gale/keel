@@ -64,18 +64,18 @@ Keel 的 HTTP 接口分三类：公开路由、`/api/v1/auth/*` 认证接口、`
 | 方法 | 路径 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
 | `POST` | `/auth/payload-key` | 无 | payload v1 握手 |
-| `POST` | `/auth/login` | 无 | 提交 `tenant_code`、`username`、`password`，可带验证码与 `device_name` |
+| `POST` | `/auth/login` | 无 | 提交 `username`、`password`，可带验证码与 `device_name` |
 | `POST` | `/auth/refresh` | Refresh Cookie | 轮换刷新令牌，校验 Origin |
 | `GET` | `/auth/captcha` | 无 | 算术验证码；`captcha_enabled=false` 时返回 `{"enabled":false}` |
 | `GET` | `/auth/mfa/challenge` | MFA 挑战 Cookie | 读取挑战上下文 |
 | `POST` | `/auth/mfa/verify` | MFA 挑战 Cookie | 提交 TOTP 或恢复码 |
 | `POST` | `/auth/mfa/recovery` | MFA 挑战 Cookie | 恢复码登录 |
 | `POST` | `/auth/mfa/setup`、`/auth/mfa/confirm` | MFA 挑战 Cookie | 首登强制绑定流程 |
-| `POST` | `/auth/mfa/enroll/setup`、`/auth/mfa/enroll/confirm` | MFA 挑战 Cookie | 首登绑定别名路由；需在 `sys_apis` 注册 |
+| `POST` | `/auth/mfa/enroll/setup`、`/auth/mfa/enroll/confirm` | MFA 挑战 Cookie | 首登绑定别名路由 |
 | `GET` | `/auth/oidc/providers` | 无 | 已启用 provider 清单 |
 | `GET` | `/auth/oidc/:provider/login`、`/callback` | 无 | 浏览器跳转，跳过 payload |
 | `GET` | `/auth/me`、`/auth/sessions`、`/auth/security` | Bearer | 当前身份、会话列表、MFA 安全状态 |
-| `POST` | `/auth/logout`、`/auth/switch-tenant` | Bearer | 登出、切换租户 |
+| `POST` | `/auth/logout` | Bearer | 登出 |
 | `DELETE` | `/auth/sessions/:id` | Bearer | 撤销指定会话 |
 | `PUT` | `/auth/password` | Bearer | 修改密码 |
 | `POST` | `/auth/account/mfa/setup`、`/confirm`、`DELETE /auth/account/mfa` | Bearer | 自助绑定/解绑 MFA |
@@ -85,11 +85,7 @@ Access Token 只放内存并由 `Authorization: Bearer` 携带；Refresh Token �
 
 ## 业务接口分组
 
-受保护接口经 `RequireAuth` + Casbin 中间件，按「方法 + 路由模板」校验授权。分组名来自 `sys_apis.group_name`，由迁移 `000015_seed_navigation` 写入 73 条 API 行。
-
-### 账户安全（4 条）
-
-`POST /api/v1/auth/mfa/enroll/setup`、`POST /api/v1/auth/mfa/enroll/confirm`、`POST /api/v1/auth/account/mfa/confirm`、`DELETE /api/v1/auth/oidc/:provider/link`。这 4 条虽在 `/auth/` 前缀下，仍被纳入 Casbin 授权与 `sys_apis` 注册表。
+受保护的业务接口先经 `RequireAuth`，再由 Casbin 按「方法 + 路由模板」校验授权。接口分组来自 `sys_apis.group_name`，初始登记由 `000016_single_instance_baseline` 提供，新增模块随其迁移登记。权限通过后，用户、组织及其他适用资源仍受[组织数据范围](/keel/guide/rbac/#组织数据范围)限制。账户自助接口与业务路由分组不同，按上表的会话、Bearer 或挑战要求访问。
 
 ### 用户管理（10 条）
 
@@ -118,10 +114,6 @@ POST   /api/v1/users/:id/mfa/reset
 
 `GET|POST /api/v1/orgs`、`PUT|DELETE /api/v1/orgs/:id`；`GET|POST /api/v1/positions`、`GET /api/v1/positions/options`、`PUT|DELETE /api/v1/positions/:id`。
 
-### 租户套餐与租户（各 3 条）
-
-`GET|POST /api/v1/tenant-packages`、`PUT /api/v1/tenant-packages/:id`；`GET|POST /api/v1/tenants`、`PUT /api/v1/tenants/:id`。
-
 ### 日志记录（1 条）
 
 `GET /api/v1/logs`。查询参数：
@@ -140,7 +132,7 @@ POST   /api/v1/users/:id/mfa/reset
 
 ### 文件管理（6 条 + 1 条下载豁免）
 
-`GET|POST /api/v1/files`、`POST /api/v1/files/:id/download-ticket`、`POST /api/v1/files/rescan-all`、`POST /api/v1/files/:id/rescan`、`DELETE /api/v1/files/:id`。`GET /api/v1/files/:id/download` 挂在未鉴权的 `api` 组上、且不登记 `sys_apis`——它的授权来自签发下载票据的接口，`verifyRouteRegistry` 对此有一条显式豁免。
+`GET|POST /api/v1/files`、`POST /api/v1/files/:id/download-ticket`、`POST /api/v1/files/rescan-all`、`POST /api/v1/files/:id/rescan`、`DELETE /api/v1/files/:id`。`GET /api/v1/files/:id/download` 挂在未鉴权的 `api` 组上、且不登记 `sys_apis`——它靠短期、一次性票据授权取件，签发接口仍校验 API 权限和文件访问范围，`verifyRouteRegistry` 对取件路由有显式豁免。
 
 ### 定时任务（8 条）
 
@@ -175,7 +167,7 @@ POST   /api/v1/users/:id/mfa/reset
 | `40101` | 401 | 登录失败（用户名或密码错、账号停用，两者不区分） |
 | `40102` | 401 | Access Token 无效 |
 | `40103` | 401 | Access Token 过期 |
-| `40104` | 401 | 会话已被撤销（改密、撤权、禁用租户后立即失效） |
+| `40104` | 401 | 会话已被撤销（例如改密、撤权、禁用账号或主动下线） |
 | `40300` | 403 | 无权限 |
 | `40400` | 404 | 资源不存在（也用于未匹配路由） |
 | `40900` | 409 | 冲突 |

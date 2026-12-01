@@ -44,7 +44,7 @@ type UploadOptions struct {
 }
 
 // Upload validates, stores and records one uploaded file.
-func (s *Service) Upload(ctx context.Context, tenantID, uploaderID int64, header *multipart.FileHeader, content multipart.File, opts UploadOptions) (*Record, error) {
+func (s *Service) Upload(ctx context.Context, uploaderID int64, header *multipart.FileHeader, content multipart.File, opts UploadOptions) (*Record, error) {
 	if !validSource(opts.Source) {
 		return nil, invalidSource()
 	}
@@ -68,7 +68,7 @@ func (s *Service) Upload(ctx context.Context, tenantID, uploaderID int64, header
 		return nil, contentTypeNotAllowed()
 	}
 	provider := s.store.Default()
-	objectKey := buildObjectKey(tenantID, ext)
+	objectKey := buildObjectKey(ext)
 	digest, err := putAndHash(ctx, provider, objectKey, content, header.Size, detected)
 	if err != nil {
 		if s.metrics != nil {
@@ -77,7 +77,7 @@ func (s *Service) Upload(ctx context.Context, tenantID, uploaderID int64, header
 		return nil, storeFailed(err)
 	}
 	record := &Record{
-		TenantID: tenantID, Provider: provider.Name(), Bucket: provider.Bucket(), ObjectKey: objectKey,
+		Provider: provider.Name(), Bucket: provider.Bucket(), ObjectKey: objectKey,
 		OriginalName: originalName, Extension: trimDot(ext), MIME: detected, SizeBytes: header.Size,
 		SHA256: digest, FileType: fileType(ext, detected), Source: opts.Source,
 		BizType: opts.BizType, BizID: opts.BizID, UploaderID: uploaderID, Status: "active",
@@ -98,14 +98,14 @@ func (s *Service) Upload(ctx context.Context, tenantID, uploaderID int64, header
 		if _, scanErr := s.ScanFile(ctx, record.ID); scanErr != nil {
 			s.logger.Warn("inline file scan failed", "file_id", record.ID, "error", scanErr)
 		}
-		return s.Get(ctx, tenantID, record.ID)
+		return s.Get(ctx, record.ID)
 	}
 	return record, nil
 }
 
 // Get loads one active file record.
-func (s *Service) Get(ctx context.Context, tenantID, id int64) (*Record, error) {
-	record, err := s.repo.Get(ctx, tenantID, id)
+func (s *Service) Get(ctx context.Context, id int64) (*Record, error) {
+	record, err := s.repo.Get(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -113,8 +113,8 @@ func (s *Service) Get(ctx context.Context, tenantID, id int64) (*Record, error) 
 }
 
 // Open returns a clean file's metadata and content stream.
-func (s *Service) Open(ctx context.Context, tenantID, id int64) (*Record, io.ReadCloser, error) {
-	record, err := s.repo.Get(ctx, tenantID, id)
+func (s *Service) Open(ctx context.Context, id int64) (*Record, io.ReadCloser, error) {
+	record, err := s.repo.Get(ctx, id)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -139,15 +139,15 @@ func (s *Service) Open(ctx context.Context, tenantID, id int64) (*Record, io.Rea
 }
 
 // Delete soft-deletes an active file.
-func (s *Service) Delete(ctx context.Context, tenantID, id, actorID int64) error {
-	affected, err := s.repo.MarkDeleted(ctx, tenantID, id, actorID)
+func (s *Service) Delete(ctx context.Context, id, actorID int64) error {
+	affected, err := s.repo.MarkDeleted(ctx, id, actorID)
 	if err != nil {
 		return err
 	}
 	if affected == 0 {
 		return fileNotFound()
 	}
-	return s.repo.Purge(ctx, tenantID, id)
+	return s.repo.Purge(ctx, id)
 }
 
 // Cleanup removes storage objects and rows soft-deleted before the cutoff.

@@ -26,14 +26,14 @@ func TestEnqueueRollbackDoesNotPersist(t *testing.T) {
 	}
 	sqlDB.SetMaxOpenConns(1)
 	if err := db.Exec(`CREATE TEMP TABLE outbox_events (
-		id BIGSERIAL PRIMARY KEY, tenant_id BIGINT NOT NULL, kind TEXT NOT NULL,
+		id BIGSERIAL PRIMARY KEY, kind TEXT NOT NULL,
 		payload JSONB NOT NULL, attempts INTEGER NOT NULL, next_run_at TIMESTAMPTZ NOT NULL,
 		done_at TIMESTAMPTZ, last_error TEXT, created_at TIMESTAMPTZ NOT NULL)`).Error; err != nil {
 		t.Fatal(err)
 	}
 	repo := NewRepository(db)
 	err = uow.New(db).Do(context.Background(), func(ctx context.Context) error {
-		if err := repo.Enqueue(ctx, Event{TenantID: 1, Kind: AuthzReload, Payload: []byte(`{}`)}); err != nil {
+		if err := repo.Enqueue(ctx, Event{Kind: AuthzReload, Payload: []byte(`{}`)}); err != nil {
 			return err
 		}
 		return context.Canceled

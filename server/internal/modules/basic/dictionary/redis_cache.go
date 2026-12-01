@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,16 +24,16 @@ func NewRedisCache(client *redis.Client, metrics InvalidationMetrics) *RedisCach
 	return &RedisCache{client: client, metrics: metrics}
 }
 
-func versionKey(tenantID int64) string {
-	return "dict:version:" + strconv.FormatInt(tenantID, 10)
+func versionKey() string {
+	return "dict:version"
 }
 
-func cacheKey(tenantID int64, code, version string) string {
-	return "dict:items:" + strconv.FormatInt(tenantID, 10) + ":" + version + ":" + code
+func cacheKey(code, version string) string {
+	return "dict:items:" + version + ":" + code
 }
 
-func (c *RedisCache) Version(ctx context.Context, tenantID int64) (string, error) {
-	key := versionKey(tenantID)
+func (c *RedisCache) Version(ctx context.Context) (string, error) {
+	key := versionKey()
 	version, err := c.client.Get(ctx, key).Result()
 	if err != redis.Nil {
 		return version, err
@@ -48,8 +47,8 @@ func (c *RedisCache) Version(ctx context.Context, tenantID int64) (string, error
 	return c.client.Get(ctx, key).Result()
 }
 
-func (c *RedisCache) Get(ctx context.Context, tenantID int64, code, version string) ([]Item, bool) {
-	cached, err := c.client.Get(ctx, cacheKey(tenantID, code, version)).Bytes()
+func (c *RedisCache) Get(ctx context.Context, code, version string) ([]Item, bool) {
+	cached, err := c.client.Get(ctx, cacheKey(code, version)).Bytes()
 	if err != nil {
 		return nil, false
 	}
@@ -60,14 +59,14 @@ func (c *RedisCache) Get(ctx context.Context, tenantID int64, code, version stri
 	return items, true
 }
 
-func (c *RedisCache) Set(ctx context.Context, tenantID int64, code, version string, items []Item, ttl time.Duration) {
+func (c *RedisCache) Set(ctx context.Context, code, version string, items []Item, ttl time.Duration) {
 	if payload, err := json.Marshal(items); err == nil {
-		_ = c.client.Set(ctx, cacheKey(tenantID, code, version), payload, ttl).Err()
+		_ = c.client.Set(ctx, cacheKey(code, version), payload, ttl).Err()
 	}
 }
 
-func (c *RedisCache) Invalidate(ctx context.Context, tenantID int64) error {
-	if err := c.client.Set(ctx, versionKey(tenantID), uuid.NewString(), cacheTTL).Err(); err != nil {
+func (c *RedisCache) Invalidate(ctx context.Context) error {
+	if err := c.client.Set(ctx, versionKey(), uuid.NewString(), cacheTTL).Err(); err != nil {
 		if c.metrics != nil {
 			c.metrics.DictInvalidationFailed()
 		}

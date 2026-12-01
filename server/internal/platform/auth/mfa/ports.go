@@ -25,7 +25,7 @@ type RoleResolver interface {
 
 // LoginAuditor records login attempts.
 type LoginAuditor interface {
-	WriteLoginLog(ctx context.Context, tenantID int64, username string, success bool, reason, ip, ua string, sessionID *int64)
+	WriteLoginLog(ctx context.Context, username string, success bool, reason, ip, ua string, sessionID *int64)
 }
 
 // LoginCounter tracks per IP and per account login failures.

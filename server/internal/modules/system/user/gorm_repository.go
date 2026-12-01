@@ -40,7 +40,7 @@ func (r *GormRepository) WithinTx(ctx context.Context, fn func(ctx context.Conte
 }
 
 func (r *GormRepository) List(ctx context.Context, filter UserFilter) (UserPage, error) {
-	query := r.conn(ctx).Model(&model.User{}).Where("tenant_id = ?", filter.TenantID)
+	query := r.conn(ctx).Model(&model.User{})
 	query = r.scoped(ctx, query, filter.Scope)
 	if filter.Keyword != "" {
 		like := "%" + filter.Keyword + "%"
@@ -58,7 +58,7 @@ func (r *GormRepository) List(ctx context.Context, filter UserFilter) (UserPage,
 		return UserPage{}, err
 	}
 	var rows []model.User
-	if err := query.Select("id", "tenant_id", "org_id", "username", "nickname", "email", "phone", "avatar", "status",
+	if err := query.Select("id", "org_id", "username", "nickname", "email", "phone", "avatar", "status",
 		"password_changed_at", "created_by", "updated_by", "created_at", "updated_at").
 		Order("id DESC").Offset((filter.Page - 1) * filter.PageSize).
 		Limit(filter.PageSize).Find(&rows).Error; err != nil {
@@ -71,8 +71,8 @@ func (r *GormRepository) List(ctx context.Context, filter UserFilter) (UserPage,
 	return UserPage{Items: items, Total: total}, nil
 }
 
-func (r *GormRepository) GetScoped(ctx context.Context, tenantID, id int64, scope ScopeFilter) (User, error) {
-	query := r.conn(ctx).Where("id = ? AND tenant_id = ?", id, tenantID)
+func (r *GormRepository) GetScoped(ctx context.Context, id int64, scope ScopeFilter) (User, error) {
+	query := r.conn(ctx).Where("id = ?", id)
 	query = r.scoped(ctx, query, scope)
 	var row model.User
 	if err := query.First(&row).Error; err != nil {
@@ -84,7 +84,7 @@ func (r *GormRepository) GetScoped(ctx context.Context, tenantID, id int64, scop
 func (r *GormRepository) Create(ctx context.Context, entry *User) error {
 	row := model.User{
 		SoftAuditBase: model.SoftAuditBase{AuditBase: model.AuditBase{
-			TenantID: entry.TenantID, CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
+			CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
 		}},
 		OrgID: entry.OrgID, Username: entry.Username, PasswordHash: entry.PasswordHash,
 		Nickname: entry.Nickname, Email: entry.Email, Phone: entry.Phone, Avatar: entry.Avatar,
@@ -99,7 +99,7 @@ func (r *GormRepository) Create(ctx context.Context, entry *User) error {
 	return nil
 }
 
-func (r *GormRepository) Update(ctx context.Context, tenantID, id int64, changes UserChanges) error {
+func (r *GormRepository) Update(ctx context.Context, id int64, changes UserChanges) error {
 	updates := map[string]any{"updated_by": changes.UpdatedBy}
 	if changes.Username != nil {
 		updates["username"] = *changes.Username
@@ -123,52 +123,52 @@ func (r *GormRepository) Update(ctx context.Context, tenantID, id int64, changes
 		updates["status"] = *changes.Status
 	}
 	return database.DBError(r.conn(ctx).Model(&model.User{}).
-		Where("id = ? AND tenant_id = ?", id, tenantID).Updates(updates).Error)
+		Where("id = ?", id).Updates(updates).Error)
 }
 
-func (r *GormRepository) SetStatus(ctx context.Context, tenantID, id int64, status string, actorID int64) error {
+func (r *GormRepository) SetStatus(ctx context.Context, id int64, status string, actorID int64) error {
 	return database.DBError(r.conn(ctx).Model(&model.User{}).
-		Where("id = ? AND tenant_id = ?", id, tenantID).
+		Where("id = ?", id).
 		Updates(map[string]any{"status": status, "updated_by": actorID}).Error)
 }
 
-func (r *GormRepository) SetPassword(ctx context.Context, tenantID, id int64, passwordHash string, changedAt time.Time, actorID int64) error {
+func (r *GormRepository) SetPassword(ctx context.Context, id int64, passwordHash string, changedAt time.Time, actorID int64) error {
 	return database.DBError(r.conn(ctx).Model(&model.User{}).
-		Where("id = ? AND tenant_id = ?", id, tenantID).
+		Where("id = ?", id).
 		Updates(map[string]any{
 			"password_hash": passwordHash, "password_changed_at": changedAt, "updated_by": actorID,
 		}).Error)
 }
 
-func (r *GormRepository) Delete(ctx context.Context, tenantID, id int64) error {
+func (r *GormRepository) Delete(ctx context.Context, id int64) error {
 	return database.DBError(r.conn(ctx).
-		Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&model.User{}).Error)
+		Where("id = ?", id).Delete(&model.User{}).Error)
 }
 
-func (r *GormRepository) RoleIDs(ctx context.Context, tenantID, userID int64) ([]int64, error) {
+func (r *GormRepository) RoleIDs(ctx context.Context, userID int64) ([]int64, error) {
 	var ids []int64
 	err := r.conn(ctx).Model(&model.UserRole{}).
-		Where("tenant_id = ? AND user_id = ?", tenantID, userID).Pluck("role_id", &ids).Error
+		Where("user_id = ?", userID).Pluck("role_id", &ids).Error
 	return ids, err
 }
 
-func (r *GormRepository) PositionIDs(ctx context.Context, tenantID, userID int64) ([]int64, error) {
+func (r *GormRepository) PositionIDs(ctx context.Context, userID int64) ([]int64, error) {
 	var ids []int64
 	err := r.conn(ctx).Model(&model.UserPosition{}).
-		Where("tenant_id = ? AND user_id = ?", tenantID, userID).Pluck("position_id", &ids).Error
+		Where("user_id = ?", userID).Pluck("position_id", &ids).Error
 	return ids, err
 }
 
-func (r *GormRepository) ReplaceRoles(ctx context.Context, tenantID, userID int64, roleIDs []int64) error {
+func (r *GormRepository) ReplaceRoles(ctx context.Context, userID int64, roleIDs []int64) error {
 	if roleIDs == nil {
 		return nil
 	}
-	if err := r.conn(ctx).Where("tenant_id = ? AND user_id = ?", tenantID, userID).
+	if err := r.conn(ctx).Where("user_id = ?", userID).
 		Delete(&model.UserRole{}).Error; err != nil {
 		return database.DBError(err)
 	}
 	for _, roleID := range uniqueIDs(roleIDs) {
-		link := model.UserRole{TenantID: tenantID, UserID: userID, RoleID: roleID}
+		link := model.UserRole{UserID: userID, RoleID: roleID}
 		if err := r.conn(ctx).Create(&link).Error; err != nil {
 			return database.DBError(err)
 		}
@@ -176,16 +176,16 @@ func (r *GormRepository) ReplaceRoles(ctx context.Context, tenantID, userID int6
 	return nil
 }
 
-func (r *GormRepository) ReplacePositions(ctx context.Context, tenantID, userID int64, positionIDs []int64) error {
+func (r *GormRepository) ReplacePositions(ctx context.Context, userID int64, positionIDs []int64) error {
 	if positionIDs == nil {
 		return nil
 	}
-	if err := r.conn(ctx).Where("tenant_id = ? AND user_id = ?", tenantID, userID).
+	if err := r.conn(ctx).Where("user_id = ?", userID).
 		Delete(&model.UserPosition{}).Error; err != nil {
 		return database.DBError(err)
 	}
 	for _, positionID := range uniqueIDs(positionIDs) {
-		link := model.UserPosition{TenantID: tenantID, UserID: userID, PositionID: positionID}
+		link := model.UserPosition{UserID: userID, PositionID: positionID}
 		if err := r.conn(ctx).Create(&link).Error; err != nil {
 			return database.DBError(err)
 		}
@@ -193,25 +193,25 @@ func (r *GormRepository) ReplacePositions(ctx context.Context, tenantID, userID 
 	return nil
 }
 
-func (r *GormRepository) DeleteRelations(ctx context.Context, tenantID, userID int64) error {
-	if err := r.conn(ctx).Where("tenant_id = ? AND user_id = ?", tenantID, userID).
+func (r *GormRepository) DeleteRelations(ctx context.Context, userID int64) error {
+	if err := r.conn(ctx).Where("user_id = ?", userID).
 		Delete(&model.UserRole{}).Error; err != nil {
 		return database.DBError(err)
 	}
-	return database.DBError(r.conn(ctx).Where("tenant_id = ? AND user_id = ?", tenantID, userID).
+	return database.DBError(r.conn(ctx).Where("user_id = ?", userID).
 		Delete(&model.UserPosition{}).Error)
 }
 
-func (r *GormRepository) ValidateOrgs(ctx context.Context, tenantID int64, ids []int64) error {
-	return database.ValidateIDs(r.conn(ctx), "sys_orgs", tenantID, ids)
+func (r *GormRepository) ValidateOrgs(ctx context.Context, ids []int64) error {
+	return database.ValidateIDs(r.conn(ctx), "sys_orgs", ids)
 }
 
-func (r *GormRepository) ValidateRoles(ctx context.Context, tenantID int64, ids []int64) error {
-	return database.ValidateIDs(r.conn(ctx), "sys_roles", tenantID, ids)
+func (r *GormRepository) ValidateRoles(ctx context.Context, ids []int64) error {
+	return database.ValidateIDs(r.conn(ctx), "sys_roles", ids)
 }
 
-func (r *GormRepository) ValidatePositions(ctx context.Context, tenantID int64, ids []int64) error {
-	return database.ValidateIDs(r.conn(ctx), "sys_positions", tenantID, ids)
+func (r *GormRepository) ValidatePositions(ctx context.Context, ids []int64) error {
+	return database.ValidateIDs(r.conn(ctx), "sys_positions", ids)
 }
 
 // Decorate loads the organization, role and position decoration of a batch of
@@ -246,7 +246,7 @@ func (r *GormRepository) Decorate(ctx context.Context, userIDs, orgIDs []int64) 
 
 func toUser(row model.User) User {
 	return User{
-		ID: row.ID, TenantID: row.TenantID, OrgID: row.OrgID, Username: row.Username,
+		ID: row.ID, OrgID: row.OrgID, Username: row.Username,
 		PasswordHash: row.PasswordHash, Nickname: row.Nickname, Email: row.Email, Phone: row.Phone,
 		Avatar: row.Avatar, Status: row.Status, PasswordChangedAt: row.PasswordChangedAt,
 		CreatedBy: row.CreatedBy, UpdatedBy: row.UpdatedBy,

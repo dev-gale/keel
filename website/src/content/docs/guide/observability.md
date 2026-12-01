@@ -95,7 +95,7 @@ sum(rate(http_server_handler_duration_seconds_count[5m]))
 | `authz_enforce_duration_seconds` | Histogram | 缓存未命中时的 `Enforce` 耗时 |
 | `authz_reloads_total` | CounterVec | 策略热更新结果 |
 | `dependency_up` | GaugeVec | PostgreSQL / Redis 可达性 |
-| `db_pool_*` | Gauge | 控制池与租户池的连接统计 |
+| `db_pool_*` | Gauge | API PostgreSQL 连接池的使用与等待统计 |
 | `redis_commands_total` / `redis_batch_duration_seconds` | Counter / Histogram | Redis 命令量与耗时 |
 | `outbox_failed_total` | Counter | 超过重试上限的 outbox 事件 |
 | `job_runs_total` | CounterVec | 定时任务执行结果 |

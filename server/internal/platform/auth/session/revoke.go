@@ -14,7 +14,6 @@ import (
 	"gorm.io/gorm/clause"
 
 	model "keel/server/internal/persistence"
-	"keel/server/internal/platform/database"
 	"keel/server/internal/platform/outbox"
 	"keel/server/internal/platform/uow"
 	"keel/server/internal/shared/apperror"
@@ -23,15 +22,14 @@ import (
 type purgeEvent struct {
 	SessionIDs []int64 `json:"session_ids,omitempty"`
 	UserIDs    []int64 `json:"user_ids,omitempty"`
-	Tenant     bool    `json:"tenant,omitempty"`
 }
 
-func (s *Service) enqueuePurge(ctx context.Context, tenantID int64, event purgeEvent) error {
+func (s *Service) enqueuePurge(ctx context.Context, event purgeEvent) error {
 	payload, err := json.Marshal(event)
 	if err != nil {
 		return err
 	}
-	return outbox.NewRepository(s.db).Enqueue(ctx, outbox.Event{TenantID: tenantID, Kind: outbox.SessionPurgeRedis, Payload: payload})
+	return outbox.NewRepository(s.db).Enqueue(ctx, outbox.Event{Kind: outbox.SessionPurgeRedis, Payload: payload})
 }
 
 // Logout revokes just the selected session.
@@ -74,7 +72,7 @@ func (s *Service) revokeOne(txCtx, ctx context.Context, sess *model.AuthSession,
 	if err := revokeRefreshTokens(tx, []int64{sess.ID}, now); err != nil {
 		return err
 	}
-	if err := s.enqueuePurge(txCtx, sess.TenantID, purgeEvent{SessionIDs: []int64{sess.ID}}); err != nil {
+	if err := s.enqueuePurge(txCtx, purgeEvent{SessionIDs: []int64{sess.ID}}); err != nil {
 		return err
 	}
 	uow.AfterCommit(txCtx, func() {
@@ -97,7 +95,7 @@ func (s *Service) enforceSessionLimit(ctx context.Context, sess model.AuthSessio
 	tx, _ := uow.Tx(ctx)
 	var ids []int64
 	if err := tx.Model(&model.AuthSession{}).
-		Where("user_id = ? AND tenant_id = ? AND revoked_at IS NULL AND absolute_expires_at > now()", sess.UserID, sess.TenantID).
+		Where("user_id = ? AND revoked_at IS NULL AND absolute_expires_at > now()", sess.UserID).
 		Order("created_at DESC, id DESC").Offset(max(keep, 0)).Pluck("id", &ids).Error; err != nil {
 		return err
 	}
@@ -108,7 +106,7 @@ func (s *Service) enforceSessionLimit(ctx context.Context, sess model.AuthSessio
 	if err != nil || len(revoked) == 0 {
 		return err
 	}
-	return s.enqueuePurge(ctx, sess.TenantID, purgeEvent{SessionIDs: revoked})
+	return s.enqueuePurge(ctx, purgeEvent{SessionIDs: revoked})
 }
 
 func (s *Service) RevokeUserSessions(ctx context.Context, userID int64, reason string) (RevokeResult, error) {
@@ -116,7 +114,6 @@ func (s *Service) RevokeUserSessions(ctx context.Context, userID int64, reason s
 }
 
 // RevokeUsersSessions locks users in ID order, sharing the lock used by Issue.
-// When joined to a module transaction the DB handle retains that tenant's RLS.
 func (s *Service) RevokeUsersSessions(ctx context.Context, userIDs []int64, reason string) (RevokeResult, error) {
 	if len(userIDs) == 0 {
 		return RevokeResult{}, nil
@@ -125,7 +122,7 @@ func (s *Service) RevokeUsersSessions(ctx context.Context, userIDs []int64, reas
 	err := uow.Do(s.db, ctx, func(txCtx context.Context) error {
 		tx, _ := uow.Tx(txCtx)
 		var users []model.User
-		if err := tx.Unscoped().Select("id", "tenant_id", "security_version").
+		if err := tx.Unscoped().Select("id", "security_version").
 			Clauses(clause.Locking{Strength: "UPDATE"}).Where("id IN ?", userIDs).Order("id").Find(&users).Error; err != nil {
 			return err
 		}
@@ -133,10 +130,9 @@ func (s *Service) RevokeUsersSessions(ctx context.Context, userIDs []int64, reas
 			return gorm.ErrRecordNotFound
 		}
 		var ids []int64
-		byTenant := make(map[int64][]int64)
 		for _, user := range users {
 			ids = append(ids, user.ID)
-			byTenant[user.TenantID] = append(byTenant[user.TenantID], user.ID)
+
 		}
 		if err := tx.Unscoped().Model(&model.User{}).Where("id IN ?", ids).
 			UpdateColumn("security_version", gorm.Expr("security_version + 1")).Error; err != nil {
@@ -146,49 +142,14 @@ func (s *Service) RevokeUsersSessions(ctx context.Context, userIDs []int64, reas
 		if err != nil {
 			return err
 		}
-		for tenantID, ids := range byTenant {
-			if err := s.enqueuePurge(txCtx, tenantID, purgeEvent{UserIDs: ids}); err != nil {
-				return err
-			}
+		if err := s.enqueuePurge(txCtx, purgeEvent{UserIDs: ids}); err != nil {
+			return err
 		}
 		result = RevokeResult{Revoked: len(revoked), PendingPurge: true}
 		uow.AfterCommit(txCtx, func() {
 			s.tryRedis(ctx, func(ctx context.Context) error {
-				return s.refreshVersions(ctx, purgeEvent{UserIDs: ids}, 0)
+				return s.refreshVersions(ctx, purgeEvent{UserIDs: ids})
 			})
-		})
-		return nil
-	})
-	if err != nil {
-		return RevokeResult{}, err
-	}
-	return result, nil
-}
-
-func (s *Service) RevokeTenantSessions(ctx context.Context, tenantID int64, reason string) (RevokeResult, error) {
-	ctx = database.WithControl(ctx)
-	var result RevokeResult
-	err := uow.Do(s.db, ctx, func(txCtx context.Context) error {
-		tx, _ := uow.Tx(txCtx)
-		update := tx.Model(&model.Tenant{}).Where("id = ?", tenantID).
-			UpdateColumn("security_version", gorm.Expr("security_version + 1"))
-		if update.Error != nil {
-			return update.Error
-		}
-		if update.RowsAffected == 0 {
-			return gorm.ErrRecordNotFound
-		}
-		revoked, err := revokeBatch(tx, "tenant_id = ?", reason, time.Now(), tenantID)
-		if err != nil {
-			return err
-		}
-		event := purgeEvent{Tenant: true}
-		if err := s.enqueuePurge(txCtx, tenantID, event); err != nil {
-			return err
-		}
-		result = RevokeResult{Revoked: len(revoked), PendingPurge: true}
-		uow.AfterCommit(txCtx, func() {
-			s.tryRedis(ctx, func(ctx context.Context) error { return s.refreshVersions(ctx, event, tenantID) })
 		})
 		return nil
 	})
@@ -245,7 +206,7 @@ func revokeRefreshTokens(tx *gorm.DB, ids []int64, now time.Time) error {
 		return nil
 	}
 	// Passing IDs as a single PostgreSQL array keeps the statement below the
-	// parameter limit even for a tenant with many sessions.
+	// parameter limit even for a user with many sessions.
 	return tx.Model(&model.AuthRefreshToken{}).Where("session_id = ANY(CAST(? AS text)::bigint[]) AND revoked_at IS NULL", int64Array(ids)).
 		Update("revoked_at", now).Error
 }
@@ -271,16 +232,9 @@ func (s *Service) tryRedis(ctx context.Context, fn func(context.Context) error) 
 	}
 }
 
-func (s *Service) refreshVersions(ctx context.Context, event purgeEvent, tenantID int64) error {
+func (s *Service) refreshVersions(ctx context.Context, event purgeEvent) error {
 	started := time.Now()
-	db := s.db.WithContext(database.WithControl(ctx))
-	if event.Tenant {
-		var tenant model.Tenant
-		if err := db.Unscoped().Select("security_version").First(&tenant, tenantID).Error; err != nil {
-			return err
-		}
-		return s.cacheSecurityVersion(ctx, tenantVersionKey(tenantID), tenant.SecurityVersion, started)
-	}
+	db := s.db.WithContext(ctx)
 	if len(event.UserIDs) == 0 {
 		return nil
 	}
@@ -305,32 +259,16 @@ func (s *Service) HandlePurge(ctx context.Context, message outbox.Event) error {
 	if err := json.Unmarshal(message.Payload, &event); err != nil {
 		return err
 	}
-	ctx = database.WithControl(ctx)
-	if err := s.refreshVersions(ctx, event, message.TenantID); err != nil {
+	if err := s.refreshVersions(ctx, event); err != nil {
 		return err
 	}
 	db := s.db.WithContext(ctx)
 	query := db.Model(&model.AuthSession{}).Where("revoked_at IS NOT NULL")
 	switch {
-	case event.Tenant:
-		query = query.Where("tenant_id = ?", message.TenantID)
 	case len(event.UserIDs) > 0:
-		// A role change under RLS cannot update platform sessions in other
-		// tenants. The user version already invalidates them. Finish marking
-		// those DB rows and their refresh tokens with the control connection.
-		if err := uow.Do(s.db, ctx, func(txCtx context.Context) error {
-			tx, _ := uow.Tx(txCtx)
-			_, err := revokeBatch(tx, `platform_session AND EXISTS (
-				SELECT 1 FROM sys_users u WHERE u.id = auth_sessions.user_id
-				AND u.tenant_id = ? AND u.id = ANY(CAST(? AS text)::bigint[]) AND u.security_version > auth_sessions.user_sv
-			)`, "owner_security_version_changed", time.Now(), message.TenantID, int64Array(event.UserIDs))
-			return err
-		}); err != nil {
-			return err
-		}
 		query = query.Where("user_id IN ?", event.UserIDs)
 	case len(event.SessionIDs) > 0:
-		query = query.Where("tenant_id = ? AND id IN ?", message.TenantID, event.SessionIDs)
+		query = query.Where("id IN ?", event.SessionIDs)
 	default:
 		return fmt.Errorf("session purge event %d has no target", message.ID)
 	}

@@ -22,7 +22,7 @@ func (s *Service) Middleware() gin.HandlerFunc {
 		route := middleware.LogRoute(c)
 		status := c.Writer.Status()
 		entry := LogEntry{
-			Type: TypeRequest, TenantID: principal.TenantID, UserID: principal.UserID, Username: principal.Username,
+			Type: TypeRequest, UserID: principal.UserID, Username: principal.Username,
 			RequestID: contextx.RequestID(ctx), Method: c.Request.Method, RoutePath: route,
 			Status: status, StatusCode: status, LatencyMS: time.Since(start).Milliseconds(), Result: resultForStatus(status),
 		}

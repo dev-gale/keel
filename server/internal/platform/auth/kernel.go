@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"keel/server/internal/config"
 	model "keel/server/internal/persistence"
 	"keel/server/internal/platform/auth/session"
 	"keel/server/internal/platform/auth/token"
@@ -18,6 +17,6 @@ func NewTokenManager(secret string) *TokenManager { return token.NewManager(secr
 func buildMenuTree(menus []model.Menu) []MenuNode { return session.BuildMenuTree(menus) }
 
 // profileFrom projects a user, its role codes and its granted menus.
-func profileFrom(user model.User, roles []string, menus []model.Menu, features config.Features) Profile {
-	return session.ProfileFrom(user, roles, menus, features)
+func profileFrom(user model.User, roles []string, menus []model.Menu) Profile {
+	return session.ProfileFrom(user, roles, menus)
 }

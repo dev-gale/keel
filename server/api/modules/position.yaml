@@ -1,0 +1,24 @@
+# Keel OpenAPI fragment. Entry point: ../openapi.yaml
+paths:
+  /positions:
+    get:
+      tags: [RBAC]
+      summary: 岗位列表
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/ListPage"
+        - $ref: "./common.yaml#/components/parameters/ListPageSize"
+        - { name: keyword, in: query, description: 岗位编码或名称模糊匹配, schema: { type: string } }
+        - $ref: "./common.yaml#/components/parameters/ListStatus"
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/OK" }
+        "400": { $ref: "./common.yaml#/components/responses/InvalidArgument" }
+  /positions/options:
+    get:
+      tags: [RBAC]
+      summary: 岗位选项
+      parameters:
+        - { name: keyword, in: query, description: 岗位编码或名称模糊匹配, schema: { type: string } }
+        - $ref: "./common.yaml#/components/parameters/OptionIDs"
+      responses:
+        "200": { $ref: "./common.yaml#/components/responses/Options" }
+        "400": { $ref: "./common.yaml#/components/responses/InvalidArgument" }

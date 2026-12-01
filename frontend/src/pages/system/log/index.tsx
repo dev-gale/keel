@@ -3,8 +3,7 @@ import { Button, Descriptions, Drawer, Segmented, Tag } from 'antd';
 import { useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import { TablePage } from '@/components/TablePage';
-import { apiRequest, type PageData } from '@/services/request';
-import type { SysLog } from '@/services/types';
+import { listLogs, type SysLog } from '@/services/system/log';
 import { buildPageQuery } from '@/utils/query';
 
 type SysLogType = SysLog['type'];
@@ -213,7 +212,7 @@ export default function LogPage() {
           }
           query.set('page', String(params.current ?? 1));
           query.set('page_size', String(params.pageSize ?? 20));
-          const data = await apiRequest<PageData<SysLog>>(`/logs?${query}`);
+          const data = await listLogs(query);
           return { data: data.items, total: data.total, success: true };
         },
         pagination: { defaultPageSize: 20 },

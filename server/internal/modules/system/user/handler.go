@@ -23,7 +23,7 @@ func NewHandler(svc *Service, dataScope *datascope.Resolver) *Handler {
 
 func (h *Handler) actor(c *gin.Context) Actor {
 	principal := ginutil.Actor(c)
-	return Actor{UserID: principal.UserID, TenantID: ginutil.TenantID(c, 1)}
+	return Actor{UserID: principal.UserID}
 }
 
 // scope resolves the data scope once per request and converts it into the

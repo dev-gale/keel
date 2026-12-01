@@ -32,12 +32,12 @@ func (r *GormRepository) WithinTx(ctx context.Context, fn func(ctx context.Conte
 	return uow.New(r.db).Do(ctx, fn)
 }
 
-func (r *GormRepository) Options(ctx context.Context, tenantID int64, query options.Query) ([]options.View, error) {
-	return options.List(r.conn(ctx).Model(&model.Role{}), tenantID, query, []string{"code", "name"}, "id ASC")
+func (r *GormRepository) Options(ctx context.Context, query options.Query) ([]options.View, error) {
+	return options.List(r.conn(ctx).Model(&model.Role{}), query, []string{"code", "name"}, "id ASC")
 }
 
 func (r *GormRepository) List(ctx context.Context, filter RoleFilter) (RolePage, error) {
-	query := r.conn(ctx).Model(&model.Role{}).Where("tenant_id = ?", filter.TenantID)
+	query := r.conn(ctx).Model(&model.Role{})
 	if filter.Keyword != "" {
 		like := "%" + filter.Keyword + "%"
 		query = query.Where("(code ILIKE ? OR name ILIKE ?)", like, like)
@@ -65,7 +65,7 @@ func (r *GormRepository) List(ctx context.Context, filter RoleFilter) (RolePage,
 			Count  int64
 		}
 		if err := r.conn(ctx).Model(&model.UserRole{}).Select("role_id, count(*) AS count").
-			Where("tenant_id = ? AND role_id IN ?", filter.TenantID, ids).
+			Where("role_id IN ?", ids).
 			Group("role_id").Scan(&members).Error; err != nil {
 			return RolePage{}, err
 		}
@@ -82,26 +82,26 @@ func (r *GormRepository) List(ctx context.Context, filter RoleFilter) (RolePage,
 	return RolePage{Items: items, Total: total}, nil
 }
 
-func (r *GormRepository) Get(ctx context.Context, tenantID, id int64) (RoleDetail, error) {
+func (r *GormRepository) Get(ctx context.Context, id int64) (RoleDetail, error) {
 	var row model.Role
-	if err := r.conn(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).First(&row).Error; err != nil {
+	if err := r.conn(ctx).Where("id = ?", id).First(&row).Error; err != nil {
 		return RoleDetail{}, database.DBError(err)
 	}
 	var menuIDs []int64
 	if err := r.conn(ctx).Model(&model.RoleMenu{}).
-		Where("role_id = ? AND tenant_id = ?", id, tenantID).
+		Where("role_id = ?", id).
 		Order("menu_id").Pluck("menu_id", &menuIDs).Error; err != nil {
 		return RoleDetail{}, err
 	}
 	var orgIDs []int64
 	if err := r.conn(ctx).Model(&model.RoleOrg{}).
-		Where("role_id = ? AND tenant_id = ?", id, tenantID).
+		Where("role_id = ?", id).
 		Order("org_id").Pluck("org_id", &orgIDs).Error; err != nil {
 		return RoleDetail{}, err
 	}
 	var userCount int64
 	r.conn(ctx).Model(&model.UserRole{}).
-		Where("role_id = ? AND tenant_id = ?", id, tenantID).Count(&userCount)
+		Where("role_id = ?", id).Count(&userCount)
 	detail := RoleDetail{MenuIDs: menuIDs, OrgIDs: orgIDs}
 	detail.Role = toRole(row)
 	detail.UserCount = userCount
@@ -111,7 +111,7 @@ func (r *GormRepository) Get(ctx context.Context, tenantID, id int64) (RoleDetai
 func (r *GormRepository) Create(ctx context.Context, entry *Role) error {
 	row := model.Role{
 		SoftAuditBase: model.SoftAuditBase{AuditBase: model.AuditBase{
-			TenantID: entry.TenantID, CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
+			CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
 		}},
 		Code: entry.Code, Name: entry.Name, DataScope: entry.DataScope, Status: entry.Status,
 	}
@@ -124,8 +124,8 @@ func (r *GormRepository) Create(ctx context.Context, entry *Role) error {
 	return nil
 }
 
-func (r *GormRepository) Update(ctx context.Context, tenantID, id int64, changes RoleChanges) error {
-	result := r.conn(ctx).Model(&model.Role{}).Where("id = ? AND tenant_id = ?", id, tenantID).
+func (r *GormRepository) Update(ctx context.Context, id int64, changes RoleChanges) error {
+	result := r.conn(ctx).Model(&model.Role{}).Where("id = ?", id).
 		Updates(map[string]any{
 			"code": changes.Code, "name": changes.Name, "status": changes.Status,
 			"data_scope": changes.DataScope, "updated_by": changes.UpdatedBy,
@@ -136,8 +136,8 @@ func (r *GormRepository) Update(ctx context.Context, tenantID, id int64, changes
 	return nil
 }
 
-func (r *GormRepository) SetStatus(ctx context.Context, tenantID, id int64, status string, actorID int64) error {
-	result := r.conn(ctx).Model(&model.Role{}).Where("id = ? AND tenant_id = ?", id, tenantID).
+func (r *GormRepository) SetStatus(ctx context.Context, id int64, status string, actorID int64) error {
+	result := r.conn(ctx).Model(&model.Role{}).Where("id = ?", id).
 		Updates(map[string]any{"status": status, "updated_by": actorID})
 	if result.Error != nil {
 		return database.DBError(result.Error)
@@ -148,28 +148,28 @@ func (r *GormRepository) SetStatus(ctx context.Context, tenantID, id int64, stat
 	return nil
 }
 
-func (r *GormRepository) Delete(ctx context.Context, tenantID, id int64) error {
-	if err := r.conn(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&model.Role{}).Error; err != nil {
+func (r *GormRepository) Delete(ctx context.Context, id int64) error {
+	if err := r.conn(ctx).Where("id = ?", id).Delete(&model.Role{}).Error; err != nil {
 		return database.DBError(err)
 	}
 	return nil
 }
 
-func (r *GormRepository) DeleteMenus(ctx context.Context, tenantID, roleID int64) error {
-	if err := r.conn(ctx).Where("role_id = ? AND tenant_id = ?", roleID, tenantID).
+func (r *GormRepository) DeleteMenus(ctx context.Context, roleID int64) error {
+	if err := r.conn(ctx).Where("role_id = ?", roleID).
 		Delete(&model.RoleMenu{}).Error; err != nil {
 		return database.DBError(err)
 	}
 	return nil
 }
 
-func (r *GormRepository) ReplaceMenus(ctx context.Context, tenantID, roleID int64, menuIDs []int64) error {
-	if err := r.conn(ctx).Where("tenant_id = ? AND role_id = ?", tenantID, roleID).
+func (r *GormRepository) ReplaceMenus(ctx context.Context, roleID int64, menuIDs []int64) error {
+	if err := r.conn(ctx).Where("role_id = ?", roleID).
 		Delete(&model.RoleMenu{}).Error; err != nil {
 		return database.DBError(err)
 	}
 	for _, menuID := range uniqueIDs(menuIDs) {
-		link := model.RoleMenu{TenantID: tenantID, RoleID: roleID, MenuID: menuID}
+		link := model.RoleMenu{RoleID: roleID, MenuID: menuID}
 		if err := r.conn(ctx).Create(&link).Error; err != nil {
 			return database.DBError(err)
 		}
@@ -177,13 +177,13 @@ func (r *GormRepository) ReplaceMenus(ctx context.Context, tenantID, roleID int6
 	return nil
 }
 
-func (r *GormRepository) ReplaceOrgs(ctx context.Context, tenantID, roleID int64, orgIDs []int64) error {
-	if err := r.conn(ctx).Where("tenant_id = ? AND role_id = ?", tenantID, roleID).
+func (r *GormRepository) ReplaceOrgs(ctx context.Context, roleID int64, orgIDs []int64) error {
+	if err := r.conn(ctx).Where("role_id = ?", roleID).
 		Delete(&model.RoleOrg{}).Error; err != nil {
 		return database.DBError(err)
 	}
 	for _, orgID := range uniqueIDs(orgIDs) {
-		link := model.RoleOrg{TenantID: tenantID, RoleID: roleID, OrgID: orgID}
+		link := model.RoleOrg{RoleID: roleID, OrgID: orgID}
 		if err := r.conn(ctx).Create(&link).Error; err != nil {
 			return database.DBError(err)
 		}
@@ -191,24 +191,24 @@ func (r *GormRepository) ReplaceOrgs(ctx context.Context, tenantID, roleID int64
 	return nil
 }
 
-func (r *GormRepository) UserIDs(ctx context.Context, tenantID, roleID int64) ([]int64, error) {
+func (r *GormRepository) UserIDs(ctx context.Context, roleID int64) ([]int64, error) {
 	var userIDs []int64
 	err := r.conn(ctx).Model(&model.UserRole{}).
-		Where("role_id = ? AND tenant_id = ?", roleID, tenantID).
+		Where("role_id = ?", roleID).
 		Pluck("user_id", &userIDs).Error
 	return userIDs, err
 }
 
-func (r *GormRepository) CountUsers(ctx context.Context, tenantID, roleID int64) (int64, error) {
+func (r *GormRepository) CountUsers(ctx context.Context, roleID int64) (int64, error) {
 	var count int64
 	err := r.conn(ctx).Model(&model.UserRole{}).
-		Where("role_id = ? AND tenant_id = ?", roleID, tenantID).Count(&count).Error
+		Where("role_id = ?", roleID).Count(&count).Error
 	return count, err
 }
 
-func (r *GormRepository) MenuParents(ctx context.Context, tenantID int64) (map[int64]*int64, error) {
+func (r *GormRepository) MenuParents(ctx context.Context) (map[int64]*int64, error) {
 	var rows []model.Menu
-	if err := r.conn(ctx).Select("id", "parent_id").Where("tenant_id = ?", tenantID).Find(&rows).Error; err != nil {
+	if err := r.conn(ctx).Select("id", "parent_id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	parents := make(map[int64]*int64, len(rows))
@@ -218,13 +218,13 @@ func (r *GormRepository) MenuParents(ctx context.Context, tenantID int64) (map[i
 	return parents, nil
 }
 
-func (r *GormRepository) ValidateOrgs(ctx context.Context, tenantID int64, ids []int64) error {
-	return database.ValidateIDs(r.conn(ctx), "sys_orgs", tenantID, ids)
+func (r *GormRepository) ValidateOrgs(ctx context.Context, ids []int64) error {
+	return database.ValidateIDs(r.conn(ctx), "sys_orgs", ids)
 }
 
 func toRole(row model.Role) Role {
 	return Role{
-		ID: row.ID, TenantID: row.TenantID, Code: row.Code, Name: row.Name, DataScope: row.DataScope,
+		ID: row.ID, Code: row.Code, Name: row.Name, DataScope: row.DataScope,
 		Status: row.Status, CreatedBy: row.CreatedBy, UpdatedBy: row.UpdatedBy,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}

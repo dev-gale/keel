@@ -7,8 +7,7 @@ import { useEffect, useState } from 'react';
 import { Footer } from '@/components';
 import type { InitialState } from '@/services/access';
 import { firstMenuPath } from '@/services/menu';
-import { getCaptcha, getOIDCProviders, loginRequest } from '@/services/request';
-import type { LoginCaptcha, LoginOIDCProvider } from '@/services/types';
+import { getCaptcha, getOIDCProviders, loginRequest, type LoginCaptcha, type LoginOIDCProvider } from '@/services/auth';
 import { stashRedirect, takeRedirect } from '@/utils/redirect';
 
 const useStyles = createStyles(({ token }) => ({
@@ -74,7 +73,6 @@ export default function LoginPage() {
             setError('');
             try {
               const result = await loginRequest(
-                undefined,
                 String(values.username).trim(),
                 String(values.password),
                 captcha.captcha_id,

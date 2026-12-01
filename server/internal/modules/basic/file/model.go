@@ -13,8 +13,8 @@ const (
 
 // Record is the file aggregate root.
 type Record struct {
-	ID           int64
-	TenantID     int64
+	ID int64
+
 	Provider     string
 	Bucket       string
 	ObjectKey    string
@@ -48,7 +48,6 @@ type Record struct {
 
 // Filter narrows the file listing query.
 type Filter struct {
-	TenantID   int64
 	Keyword    string
 	FileType   string
 	Source     string

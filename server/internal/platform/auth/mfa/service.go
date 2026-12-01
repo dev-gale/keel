@@ -23,7 +23,6 @@ import (
 	model "keel/server/internal/persistence"
 	"keel/server/internal/platform/auth/session"
 	"keel/server/internal/platform/auth/token"
-	"keel/server/internal/platform/database"
 	"keel/server/internal/platform/uow"
 	"keel/server/internal/shared/apperror"
 )
@@ -71,7 +70,7 @@ func (s *Service) Requirement(ctx context.Context, user model.User, roles []stri
 	}
 	var factorCount int64
 	if err := s.db.WithContext(ctx).Model(&model.AuthFactor{}).
-		Where("tenant_id = ? AND user_id = ? AND type = 'totp' AND status = 'active'", user.TenantID, user.ID).
+		Where("user_id = ? AND type = 'totp' AND status = 'active'", user.ID).
 		Count(&factorCount).Error; err != nil {
 		return false, "", err
 	}
@@ -93,11 +92,11 @@ func (s *Service) CreateChallenge(ctx context.Context, user model.User, kind str
 	// 调用方快照可能滞后于安全版本变更（如刚启用 MFA、改密），按主键重读最新版本，
 	// 否则版本校验会把刚签发的 challenge 判为无效。
 	var current model.User
-	if err := s.db.WithContext(ctx).Select("id", "tenant_id", "security_version").First(&current, user.ID).Error; err != nil {
+	if err := s.db.WithContext(ctx).Select("id", "security_version").First(&current, user.ID).Error; err != nil {
 		return "", err
 	}
 	payload, _ := json.Marshal(Challenge{
-		UserID: current.ID, TenantID: current.TenantID, UserSV: current.SecurityVersion, Kind: kind,
+		UserID: current.ID, UserSV: current.SecurityVersion, Kind: kind,
 		ExpiresAt: time.Now().Add(s.cfg.MFA.ChallengeTTL.Duration),
 	})
 	key := "auth:mfa:challenge:" + s.tokens.Hash(raw)
@@ -160,7 +159,7 @@ func (s *Service) ChallengeInfoPreview(ctx context.Context, raw string) (Challen
 		return ChallengeInfo{}, err
 	}
 	var user model.User
-	if err := s.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", challenge.UserID, challenge.TenantID).First(&user).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("id = ?", challenge.UserID).First(&user).Error; err != nil {
 		return ChallengeInfo{}, ErrChallengeInvalid
 	}
 	if user.SecurityVersion != challenge.UserSV {
@@ -180,7 +179,7 @@ func (s *Service) SetupEnrollment(ctx context.Context, challengeRaw string) (Set
 		return Setup{}, err
 	}
 	var user model.User
-	if err := s.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", challenge.UserID, challenge.TenantID).First(&user).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("id = ?", challenge.UserID).First(&user).Error; err != nil {
 		return Setup{}, ErrChallengeInvalid
 	}
 	if user.SecurityVersion != challenge.UserSV {
@@ -196,7 +195,7 @@ func (s *Service) ConfirmEnrollment(ctx context.Context, challengeRaw, code, ip,
 		return nil, err
 	}
 	var user model.User
-	if err := s.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", challenge.UserID, challenge.TenantID).First(&user).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("id = ?", challenge.UserID).First(&user).Error; err != nil {
 		return nil, ErrChallengeInvalid
 	}
 	if user.SecurityVersion != challenge.UserSV {
@@ -212,7 +211,7 @@ func (s *Service) ConfirmEnrollment(ctx context.Context, challengeRaw, code, ip,
 	if err != nil {
 		s.recordFailure(ctx, user.ID)
 		s.failures.RecordFailure(ctx, ip, user.Username)
-		s.audit.WriteLoginLog(ctx, user.TenantID, user.Username, false, "mfa_enrollment_failed", ip, userAgent, nil)
+		s.audit.WriteLoginLog(ctx, user.Username, false, "mfa_enrollment_failed", ip, userAgent, nil)
 		return nil, err
 	}
 	s.clearFailures(ctx, user.ID)
@@ -232,7 +231,7 @@ func (s *Service) VerifyTOTP(ctx context.Context, challengeRaw, code, ip, userAg
 		return nil, err
 	}
 	var user model.User
-	if err := s.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", challenge.UserID, challenge.TenantID).First(&user).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("id = ?", challenge.UserID).First(&user).Error; err != nil {
 		return nil, ErrChallengeInvalid
 	}
 	if user.SecurityVersion != challenge.UserSV {
@@ -245,14 +244,14 @@ func (s *Service) VerifyTOTP(ctx context.Context, challengeRaw, code, ip, userAg
 		return nil, ErrRateLimited
 	}
 	var factor model.AuthFactor
-	if err := s.db.WithContext(ctx).Where("tenant_id = ? AND user_id = ? AND type = 'totp' AND status = 'active'", user.TenantID, user.ID).First(&factor).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("user_id = ? AND type = 'totp' AND status = 'active'", user.ID).First(&factor).Error; err != nil {
 		return nil, ErrChallengeInvalid
 	}
 	secret, err := decryptSecret(s.cfg.MFA.EncryptionKey, factor.SecretEncrypted)
 	if err != nil || !totp.Validate(strings.TrimSpace(code), secret) {
 		s.recordFailure(ctx, user.ID)
 		s.failures.RecordFailure(ctx, ip, user.Username)
-		s.audit.WriteLoginLog(ctx, user.TenantID, user.Username, false, "mfa_invalid_code", ip, userAgent, nil)
+		s.audit.WriteLoginLog(ctx, user.Username, false, "mfa_invalid_code", ip, userAgent, nil)
 		return nil, ErrCodeInvalid
 	}
 	s.clearFailures(ctx, user.ID)
@@ -268,7 +267,7 @@ func (s *Service) VerifyRecovery(ctx context.Context, challengeRaw, recoveryCode
 		return nil, err
 	}
 	var user model.User
-	if err := s.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", challenge.UserID, challenge.TenantID).First(&user).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("id = ?", challenge.UserID).First(&user).Error; err != nil {
 		return nil, ErrChallengeInvalid
 	}
 	if user.SecurityVersion != challenge.UserSV {
@@ -286,7 +285,7 @@ func (s *Service) VerifyRecovery(ctx context.Context, challengeRaw, recoveryCode
 	}
 	now := time.Now()
 	result := s.db.WithContext(ctx).Model(&model.AuthRecoveryCode{}).
-		Where("tenant_id = ? AND user_id = ? AND code_hash = ? AND used_at IS NULL", user.TenantID, user.ID, s.tokens.Hash("recovery:"+normalized)).
+		Where("user_id = ? AND code_hash = ? AND used_at IS NULL", user.ID, s.tokens.Hash("recovery:"+normalized)).
 		Update("used_at", now)
 	if result.Error != nil {
 		return nil, result.Error
@@ -294,7 +293,7 @@ func (s *Service) VerifyRecovery(ctx context.Context, challengeRaw, recoveryCode
 	if result.RowsAffected == 0 {
 		s.recordFailure(ctx, user.ID)
 		s.failures.RecordFailure(ctx, ip, user.Username)
-		s.audit.WriteLoginLog(ctx, user.TenantID, user.Username, false, "mfa_recovery_invalid", ip, userAgent, nil)
+		s.audit.WriteLoginLog(ctx, user.Username, false, "mfa_recovery_invalid", ip, userAgent, nil)
 		return nil, ErrCodeInvalid
 	}
 	s.clearFailures(ctx, user.ID)
@@ -303,7 +302,6 @@ func (s *Service) VerifyRecovery(ctx context.Context, challengeRaw, recoveryCode
 
 // SetupForUser prepares enrollment for an already authenticated user.
 func (s *Service) SetupForUser(ctx context.Context, userID int64) (Setup, error) {
-	ctx = database.WithControl(ctx)
 	var user model.User
 	if err := s.db.WithContext(ctx).Where("id = ?", userID).First(&user).Error; err != nil {
 		return Setup{}, apperror.NotFound("user not found")
@@ -313,7 +311,6 @@ func (s *Service) SetupForUser(ctx context.Context, userID int64) (Setup, error)
 
 // ConfirmForUser activates the pending factor and revokes existing sessions.
 func (s *Service) ConfirmForUser(ctx context.Context, userID int64, code string) ([]string, error) {
-	ctx = database.WithControl(ctx)
 	var user model.User
 	if err := s.db.WithContext(ctx).Where("id = ?", userID).First(&user).Error; err != nil {
 		return nil, apperror.NotFound("user not found")
@@ -323,7 +320,6 @@ func (s *Service) ConfirmForUser(ctx context.Context, userID int64, code string)
 
 // DisableForUser removes the factor after a password re-check.
 func (s *Service) DisableForUser(ctx context.Context, userID int64, password string) error {
-	ctx = database.WithControl(ctx)
 	var user model.User
 	if err := s.db.WithContext(ctx).Where("id = ?", userID).First(&user).Error; err != nil {
 		return apperror.NotFound("user not found")
@@ -341,14 +337,13 @@ func (s *Service) Reset(ctx context.Context, userID int64) error {
 
 // Security reports the account security snapshot.
 func (s *Service) Security(ctx context.Context, userID int64) (SecurityInfo, error) {
-	ctx = database.WithControl(ctx)
 	info := SecurityInfo{Identities: []IdentityView{}}
 	var user model.User
 	if err := s.db.WithContext(ctx).Where("id = ?", userID).First(&user).Error; err != nil {
 		return info, apperror.NotFound("user not found")
 	}
 	var factor model.AuthFactor
-	err := s.db.WithContext(ctx).Where("tenant_id = ? AND user_id = ? AND type = 'totp' AND status = 'active'", user.TenantID, userID).First(&factor).Error
+	err := s.db.WithContext(ctx).Where("user_id = ? AND type = 'totp' AND status = 'active'", userID).First(&factor).Error
 	if err == nil {
 		info.MFAEnabled = true
 		info.Factor = &FactorView{Type: factor.Type, ConfirmedAt: factor.ConfirmedAt, LastUsedAt: factor.LastUsedAt}
@@ -366,10 +361,10 @@ func (s *Service) Security(ctx context.Context, userID int64) (SecurityInfo, err
 	info.MFARequired = required
 	if info.MFAEnabled {
 		_ = s.db.WithContext(ctx).Model(&model.AuthRecoveryCode{}).
-			Where("tenant_id = ? AND user_id = ? AND used_at IS NULL", user.TenantID, userID).Count(&info.RecoveryCodesRemaining).Error
+			Where("user_id = ? AND used_at IS NULL", userID).Count(&info.RecoveryCodesRemaining).Error
 	}
 	var identities []model.AuthIdentity
-	if err := s.db.WithContext(ctx).Where("tenant_id = ? AND user_id = ?", user.TenantID, userID).Order("provider").Find(&identities).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("user_id = ?", userID).Order("provider").Find(&identities).Error; err != nil {
 		return info, err
 	}
 	for _, identity := range identities {
@@ -401,7 +396,7 @@ func (s *Service) prepareFactor(ctx context.Context, user model.User) (Setup, er
 
 func (s *Service) writePendingFactor(tx *gorm.DB, user model.User) (Setup, error) {
 	var existing model.AuthFactor
-	err := tx.Where("tenant_id = ? AND user_id = ? AND type = 'totp'", user.TenantID, user.ID).First(&existing).Error
+	err := tx.Where("user_id = ? AND type = 'totp'", user.ID).First(&existing).Error
 	if err == nil && existing.Status == "active" {
 		return Setup{}, ErrAlreadyEnabled
 	}
@@ -418,7 +413,7 @@ func (s *Service) writePendingFactor(tx *gorm.DB, user model.User) (Setup, error
 	}
 	if existing.ID == 0 {
 		existing = model.AuthFactor{
-			TenantID: user.TenantID, UserID: user.ID, Type: "totp",
+			UserID: user.ID, Type: "totp",
 			SecretEncrypted: encrypted, Status: "pending",
 		}
 		if err := tx.Create(&existing).Error; err != nil {
@@ -447,7 +442,7 @@ func (s *Service) confirmFactor(ctx context.Context, user model.User, code strin
 		}
 		var factor model.AuthFactor
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("tenant_id = ? AND user_id = ? AND type = 'totp' AND status = 'pending'", user.TenantID, user.ID).First(&factor).Error
+			Where("user_id = ? AND type = 'totp' AND status = 'pending'", user.ID).First(&factor).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return ErrNotEnabled
 		}
@@ -472,7 +467,7 @@ func (s *Service) confirmFactor(ctx context.Context, user model.User, code strin
 			if err != nil {
 				return err
 			}
-			record := model.AuthRecoveryCode{TenantID: user.TenantID, UserID: user.ID, CodeHash: s.tokens.Hash("recovery:" + normalizeRecoveryCode(code))}
+			record := model.AuthRecoveryCode{UserID: user.ID, CodeHash: s.tokens.Hash("recovery:" + normalizeRecoveryCode(code))}
 			if err := tx.Create(&record).Error; err != nil {
 				return err
 			}

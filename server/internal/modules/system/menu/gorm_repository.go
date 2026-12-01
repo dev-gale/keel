@@ -19,9 +19,9 @@ func NewGormRepository(db *gorm.DB) *GormRepository {
 	return &GormRepository{db: db}
 }
 
-func (r *GormRepository) List(ctx context.Context, tenantID int64) ([]Menu, error) {
+func (r *GormRepository) List(ctx context.Context) ([]Menu, error) {
 	var rows []model.Menu
-	if err := r.db.WithContext(ctx).Where("tenant_id = ?", tenantID).Order("sort ASC, id ASC").Find(&rows).Error; err != nil {
+	if err := r.db.WithContext(ctx).Order("sort ASC, id ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	menus := toMenus(rows)
@@ -39,30 +39,30 @@ func (r *GormRepository) List(ctx context.Context, tenantID int64) ([]Menu, erro
 	return menus, nil
 }
 
-func (r *GormRepository) Get(ctx context.Context, tenantID, id int64) (Menu, error) {
+func (r *GormRepository) Get(ctx context.Context, id int64) (Menu, error) {
 	var row model.Menu
-	if err := r.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).First(&row).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&row).Error; err != nil {
 		return Menu{}, menuError(err)
 	}
 	node := toMenu(row)
-	node.APIIDs = r.listAPIIDs(ctx, tenantID, id)
+	node.APIIDs = r.listAPIIDs(ctx, id)
 	return node, nil
 }
 
-func (r *GormRepository) Find(ctx context.Context, tenantID, id int64) (Menu, error) {
+func (r *GormRepository) Find(ctx context.Context, id int64) (Menu, error) {
 	var row model.Menu
-	if err := r.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).First(&row).Error; err != nil {
+	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&row).Error; err != nil {
 		return Menu{}, menuError(err)
 	}
 	return toMenu(row), nil
 }
 
-func (r *GormRepository) listAPIIDs(ctx context.Context, tenantID, id int64) []int64 {
+func (r *GormRepository) listAPIIDs(ctx context.Context, id int64) []int64 {
 	var apiIDs []int64
 	// The legacy getter ignored the relation lookup error and returned the node
 	// with an empty api_ids list, so the failure is swallowed here too.
 	_ = r.db.WithContext(ctx).Model(&model.MenuAPI{}).
-		Where("menu_id = ? AND tenant_id = ?", id, tenantID).Order("api_id").Pluck("api_id", &apiIDs).Error
+		Where("menu_id = ?", id).Order("api_id").Pluck("api_id", &apiIDs).Error
 	return apiIDs
 }
 
@@ -73,7 +73,7 @@ func (r *GormRepository) listAPIIDsByMenus(ctx context.Context, menuIDs []int64)
 	}
 	var rows []model.MenuAPI
 	// The legacy listing ignored relation lookup failures and returned the
-	// nodes with empty api_ids, so a failure here is not fatal either.
+	// nodes with empty api_ids, so a failure here is not fatal either
 	if err := r.db.WithContext(ctx).Where("menu_id IN ?", menuIDs).Find(&rows).Error; err != nil {
 		return links
 	}
@@ -86,7 +86,7 @@ func (r *GormRepository) listAPIIDsByMenus(ctx context.Context, menuIDs []int64)
 func (r *GormRepository) Create(ctx context.Context, entry *Menu) error {
 	row := model.Menu{
 		SoftAuditBase: model.SoftAuditBase{AuditBase: model.AuditBase{
-			TenantID: entry.TenantID, CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
+			CreatedBy: entry.CreatedBy, UpdatedBy: entry.UpdatedBy,
 		}},
 		ParentID: entry.ParentID, Type: entry.Type, Code: entry.Code, Name: entry.Name,
 		Path: entry.Path, Component: entry.Component, PermCode: entry.PermCode, Icon: entry.Icon,
@@ -102,7 +102,7 @@ func (r *GormRepository) Create(ctx context.Context, entry *Menu) error {
 }
 
 func (r *GormRepository) Update(ctx context.Context, entry Menu) error {
-	if err := r.db.WithContext(ctx).Model(&model.Menu{}).Where("id = ? AND tenant_id = ?", entry.ID, entry.TenantID).
+	if err := r.db.WithContext(ctx).Model(&model.Menu{}).Where("id = ?", entry.ID).
 		Updates(map[string]any{
 			"parent_id": entry.ParentID, "type": entry.Type, "code": entry.Code, "name": entry.Name,
 			"path": entry.Path, "component": entry.Component, "perm_code": entry.PermCode, "icon": entry.Icon,
@@ -113,25 +113,25 @@ func (r *GormRepository) Update(ctx context.Context, entry Menu) error {
 	return nil
 }
 
-func (r *GormRepository) CountChildren(ctx context.Context, tenantID, id int64) (int64, error) {
+func (r *GormRepository) CountChildren(ctx context.Context, id int64) (int64, error) {
 	var count int64
 	if err := r.db.WithContext(ctx).Model(&model.Menu{}).
-		Where("parent_id = ? AND tenant_id = ?", id, tenantID).Count(&count).Error; err != nil {
+		Where("parent_id = ?", id).Count(&count).Error; err != nil {
 		return 0, err
 	}
 	return count, nil
 }
 
-func (r *GormRepository) ValidateAPIs(ctx context.Context, tenantID int64, apiIDs []int64) error {
-	return database.ValidateIDs(r.db.WithContext(ctx), "sys_apis", tenantID, apiIDs)
+func (r *GormRepository) ValidateAPIs(ctx context.Context, apiIDs []int64) error {
+	return database.ValidateIDs(r.db.WithContext(ctx), "sys_apis", apiIDs)
 }
 
-func (r *GormRepository) ReplaceAPILinks(ctx context.Context, tenantID, id int64, apiIDs []int64) error {
-	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND menu_id = ?", tenantID, id).Delete(&model.MenuAPI{}).Error; err != nil {
+func (r *GormRepository) ReplaceAPILinks(ctx context.Context, id int64, apiIDs []int64) error {
+	if err := r.db.WithContext(ctx).Where("menu_id = ?", id).Delete(&model.MenuAPI{}).Error; err != nil {
 		return menuError(err)
 	}
 	for _, apiID := range uniqueIDs(apiIDs) {
-		link := model.MenuAPI{TenantID: tenantID, MenuID: id, APIID: apiID}
+		link := model.MenuAPI{MenuID: id, APIID: apiID}
 		if err := r.db.WithContext(ctx).Create(&link).Error; err != nil {
 			return menuError(err)
 		}
@@ -139,22 +139,22 @@ func (r *GormRepository) ReplaceAPILinks(ctx context.Context, tenantID, id int64
 	return nil
 }
 
-func (r *GormRepository) DeleteAPILinks(ctx context.Context, tenantID, id int64) error {
-	if err := r.db.WithContext(ctx).Where("menu_id = ? AND tenant_id = ?", id, tenantID).Delete(&model.MenuAPI{}).Error; err != nil {
+func (r *GormRepository) DeleteAPILinks(ctx context.Context, id int64) error {
+	if err := r.db.WithContext(ctx).Where("menu_id = ?", id).Delete(&model.MenuAPI{}).Error; err != nil {
 		return menuError(err)
 	}
 	return nil
 }
 
-func (r *GormRepository) DeleteRoleLinks(ctx context.Context, tenantID, id int64) error {
-	if err := r.db.WithContext(ctx).Where("menu_id = ? AND tenant_id = ?", id, tenantID).Delete(&model.RoleMenu{}).Error; err != nil {
+func (r *GormRepository) DeleteRoleLinks(ctx context.Context, id int64) error {
+	if err := r.db.WithContext(ctx).Where("menu_id = ?", id).Delete(&model.RoleMenu{}).Error; err != nil {
 		return menuError(err)
 	}
 	return nil
 }
 
-func (r *GormRepository) Delete(ctx context.Context, tenantID, id int64) error {
-	if err := r.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).Delete(&model.Menu{}).Error; err != nil {
+func (r *GormRepository) Delete(ctx context.Context, id int64) error {
+	if err := r.db.WithContext(ctx).Where("id = ?", id).Delete(&model.Menu{}).Error; err != nil {
 		return menuError(err)
 	}
 	return nil
@@ -174,7 +174,7 @@ func (r *GormRepository) WithinTx(ctx context.Context, work func(ctx context.Con
 
 func toMenu(row model.Menu) Menu {
 	return Menu{
-		ID: row.ID, TenantID: row.TenantID, ParentID: row.ParentID, Type: row.Type, Code: row.Code,
+		ID: row.ID, ParentID: row.ParentID, Type: row.Type, Code: row.Code,
 		Name: row.Name, Path: row.Path, Component: row.Component, PermCode: row.PermCode, Icon: row.Icon,
 		Sort: row.Sort, Visible: row.Visible, Status: row.Status,
 		CreatedBy: row.CreatedBy, UpdatedBy: row.UpdatedBy, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,

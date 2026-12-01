@@ -21,7 +21,7 @@ func NewHandler(svc *Service) *Handler {
 
 func (h *Handler) actor(c *gin.Context) Actor {
 	principal := ginutil.Actor(c)
-	return Actor{UserID: principal.UserID, TenantID: ginutil.TenantID(c, 1)}
+	return Actor{UserID: principal.UserID}
 }
 
 func (h *Handler) ListTypes(c *gin.Context) {

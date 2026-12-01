@@ -135,7 +135,7 @@ func TestOIDCLoginStateNonceAndIdentity(t *testing.T) {
 		LoginWindow: config.Duration{Duration: time.Minute}, PasswordMinLength: 12,
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	authService, err := NewService(db, rdb, authConfig, config.Features{}, observability.NewMetrics(), logger)
+	authService, err := NewService(db, rdb, authConfig, observability.NewMetrics(), logger)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,11 +154,11 @@ func TestOIDCLoginStateNonceAndIdentity(t *testing.T) {
 		_ = db.Where("name = ?", providerName).Delete(&model.AuthProvider{}).Error
 	})
 	hash, _ := HashPassword("OidcUser@Test123")
-	user := model.User{TenantID: DefaultTenantID, Username: "oidc_user_" + suffix, PasswordHash: hash, Status: "enabled"}
+	user := model.User{Username: "oidc_user_" + suffix, PasswordHash: hash, Status: "enabled"}
 	if err := db.Create(&user).Error; err != nil {
 		t.Fatal(err)
 	}
-	identity := model.AuthIdentity{TenantID: DefaultTenantID, Provider: providerName, Subject: fake.subject, UserID: user.ID, Email: "oidc@example.com"}
+	identity := model.AuthIdentity{Provider: providerName, Subject: fake.subject, UserID: user.ID, Email: "oidc@example.com"}
 	if err := db.Create(&identity).Error; err != nil {
 		t.Fatal(err)
 	}

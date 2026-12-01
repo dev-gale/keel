@@ -2,10 +2,10 @@ package menu
 
 import "time"
 
-// Menu is one node of the tenant navigation tree.
+// Menu is one node of the navigation tree.
 type Menu struct {
-	ID        int64
-	TenantID  int64
+	ID int64
+
 	ParentID  *int64
 	Type      string
 	Code      string

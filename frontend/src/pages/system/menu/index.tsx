@@ -18,9 +18,10 @@ import { MODAL_MAX_WIDTH, MODAL_TOP, modalWidthFor } from '@/constants/modalWidt
 import { getIcon, ICONS } from '@/constants/icons';
 import { formLabelWidth } from '@/utils/formLabelWidth';
 import { MENU_TYPE_ENUM, STATUS_ENUM } from '@/constants/status';
-import { apiRequest } from '@/services/request';
+import { listAPIOptions } from '@/services/system/api';
+import { createMenu, deleteMenu, listMenus, updateMenu, type Menu, type MenuInput } from '@/services/system/menu';
 import { errorMessage } from '@/utils/error';
-import type { Menu, TreeSelectOption } from '@/services/types';
+import type { TreeSelectOption } from '@/utils/tree';
 
 interface MenuFormValues {
   parent_id?: number;
@@ -78,7 +79,7 @@ function toParentOptions(menus: Menu[], type: Menu['type'], selfId?: number): Tr
 }
 
 async function fetchMenus() {
-  const menus = await apiRequest<Menu[]>('/menus');
+  const menus = await listMenus();
   return { data: menus, success: true };
 }
 
@@ -87,7 +88,7 @@ async function loadApiOptions(keyword: unknown): Promise<ApiOption[]> {
   const query = new URLSearchParams();
   const kw = typeof keyword === 'string' ? keyword.trim() : '';
   if (kw) query.set('keyword', kw);
-  const items = await apiRequest<{ id: number; label: string }[]>(`/apis/options?${query.toString()}`);
+  const items = await listAPIOptions(query);
   return items.map((item) => ({ label: item.label, value: item.id }));
 }
 
@@ -98,22 +99,19 @@ function MenuStatusSwitch({ record, onChanged }: { record: Menu; onChanged: () =
   const handleChange = async (next: boolean) => {
     setPending(true);
     try {
-      await apiRequest<void>(`/menus/${record.id}`, {
-        method: 'PUT',
-        body: {
-          parent_id: record.parent_id ?? null,
-          type: record.type,
-          code: record.code,
-          name: record.name,
-          path: record.path,
-          component: record.component,
-          perm_code: record.perm_code,
-          icon: record.icon,
-          sort: record.sort,
-          visible: record.visible,
-          status: next ? 'enabled' : 'disabled',
-          api_ids: record.api_ids ?? [],
-        },
+      await updateMenu(record.id, {
+        parent_id: record.parent_id ?? null,
+        type: record.type,
+        code: record.code,
+        name: record.name,
+        path: record.path,
+        component: record.component,
+        perm_code: record.perm_code,
+        icon: record.icon,
+        sort: record.sort,
+        visible: record.visible,
+        status: next ? 'enabled' : 'disabled',
+        api_ids: record.api_ids ?? [],
       });
       message.success(next ? '菜单已启用' : '菜单已停用');
       onChanged();
@@ -153,7 +151,7 @@ function MenuFormModal({
   const [form] = ProForm.useForm<MenuFormValues>();
 
   const handleFinish = async (values: MenuFormValues) => {
-    const body = {
+    const body: MenuInput = {
       parent_id: values.parent_id ?? null,
       type: values.type,
       code: values.code.trim(),
@@ -169,10 +167,10 @@ function MenuFormModal({
     };
     try {
       if (record) {
-        await apiRequest<void>(`/menus/${record.id}`, { method: 'PUT', body });
+        await updateMenu(record.id, body);
         message.success('菜单已更新');
       } else {
-        await apiRequest<{ id: number }>('/menus', { method: 'POST', body });
+        await createMenu(body);
         message.success('菜单已创建');
       }
       onSaved();
@@ -332,7 +330,7 @@ export default function MenuPage() {
 
   const removeMenu = async (id: number) => {
     try {
-      await apiRequest<void>(`/menus/${id}`, { method: 'DELETE' });
+      await deleteMenu(id);
       message.success('菜单已删除');
       actionRef.current?.reload();
     } catch (error) {

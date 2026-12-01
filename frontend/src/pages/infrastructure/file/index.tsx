@@ -9,8 +9,9 @@ import { buildPageQuery } from '@/utils/query';
 import { errorMessage } from '@/utils/error';
 import { FILE_SCAN_STATUS_ENUM } from '@/constants/status';
 import { formatBytes } from '@/utils/format';
-import { apiRequest, BASE, type PageData } from '@/services/request';
-import type { FileRecord } from '@/services/types';
+import {
+  deleteFile, getFileDownloadURL, listFiles, rescanAllFiles, rescanFile, uploadFile, type FileRecord,
+} from '@/services/infrastructure/file';
 
 const scanColor: Record<string, string> = {
   pending_scan: 'default',
@@ -60,8 +61,8 @@ export default function FilePage() {
     if (downloadingId !== null) return;
     setDownloadingId(record.id);
     try {
-      const { ticket } = await apiRequest<{ ticket: string }>(`/files/${record.id}/download-ticket`, { method: 'POST' });
-      window.open(`${BASE}/files/${record.id}/download?ticket=${encodeURIComponent(ticket)}`);
+      const url = await getFileDownloadURL(record.id);
+      window.open(url);
     } catch (error) {
       message.error(errorMessage(error));
     } finally {
@@ -82,7 +83,7 @@ export default function FilePage() {
               formData.append('file', file as File);
               formData.append('source', 'user_upload');
               try {
-                await apiRequest('/files', { method: 'POST', formData });
+                await uploadFile(formData);
                 message.success('上传成功');
                 actionRef.current?.reload();
                 onSuccess?.(undefined);
@@ -102,7 +103,7 @@ export default function FilePage() {
             cancelText="取消"
             onConfirm={async () => {
               try {
-                const result = await apiRequest<{ queued: number }>('/files/rescan-all', { method: 'POST' });
+                const result = await rescanAllFiles();
                 message.success(`已重新排队 ${result.queued} 个文件`);
                 actionRef.current?.reload();
               } catch (error) {
@@ -139,7 +140,7 @@ export default function FilePage() {
                 size="small"
                 onClick={async () => {
                   try {
-                    await apiRequest(`/files/${record.id}/rescan`, { method: 'POST' });
+                    await rescanFile(record.id);
                     message.success('已重新排队扫描');
                     actionRef.current?.reload();
                   } catch (error) {
@@ -154,7 +155,7 @@ export default function FilePage() {
                 title="删除该文件？"
                 onConfirm={async () => {
                   try {
-                    await apiRequest(`/files/${record.id}`, { method: 'DELETE' });
+                    await deleteFile(record.id);
                     message.success(`已删除文件「${record.original_name}」`);
                     actionRef.current?.reload();
                   } catch (error) {
@@ -177,7 +178,7 @@ export default function FilePage() {
               keyword: (value) => (typeof value === 'string' ? value.trim() : ''),
             },
           );
-          const data = await apiRequest<PageData<FileRecord>>(`/files?${query}`);
+          const data = await listFiles(query);
           return { data: data.items, total: data.total, success: true };
         },
         pagination: { defaultPageSize: 20 },

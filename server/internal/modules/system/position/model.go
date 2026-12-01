@@ -4,8 +4,8 @@ import "time"
 
 // Position is the job title aggregate root.
 type Position struct {
-	ID        int64
-	TenantID  int64
+	ID int64
+
 	Code      string
 	Name      string
 	Sort      int
@@ -18,8 +18,8 @@ type Position struct {
 
 // Filter narrows the position listing query.
 type Filter struct {
-	Status   string
-	TenantID int64
+	Status string
+
 	Keyword  string
 	Page     int
 	PageSize int

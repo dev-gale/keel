@@ -21,8 +21,8 @@ const (
 type LogEntry model.SysLog
 
 type LogFilter struct {
-	Type      string
-	TenantID  int64
+	Type string
+
 	UserID    int64
 	Username  string
 	Module    string

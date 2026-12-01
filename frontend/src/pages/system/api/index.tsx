@@ -13,8 +13,7 @@ import { actionColumnWidth } from '@/utils/actionColumnWidth';
 import { HTTP_METHOD_ENUM, STATUS_ENUM } from '@/constants/status';
 import { errorMessage } from '@/utils/error';
 import { buildPageQuery } from '@/utils/query';
-import { apiRequest, type PageData } from '@/services/request';
-import type { API } from '@/services/types';
+import { deleteAPI, listAPIs, saveAPI, type API } from '@/services/system/api';
 
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 
@@ -47,7 +46,7 @@ export default function ApiPage() {
 
   const removeApi = async (record: API) => {
     try {
-      await apiRequest<void>(`/apis/${record.id}`, { method: 'DELETE' });
+      await deleteAPI(record.id);
       message.success('API 已删除');
       actionRef.current?.reload();
     } catch (error) {
@@ -130,7 +129,7 @@ export default function ApiPage() {
               keyword: (value) => (typeof value === 'string' ? value.trim() : ''),
             },
           );
-          const data = await apiRequest<PageData<API>>(`/apis?${query.toString()}`);
+          const data = await listAPIs(query);
           return { data: data.items, success: true, total: data.total };
         },
         toolBarRender: () => [
@@ -167,10 +166,7 @@ export default function ApiPage() {
         }
         onFinish={async (values) => {
           try {
-            await apiRequest<void>(editing ? `/apis/${editing.id}` : '/apis', {
-              method: editing ? 'PUT' : 'POST',
-              body: values,
-            });
+            await saveAPI(values, editing?.id);
             message.success(editing ? 'API 已更新' : 'API 已创建');
             actionRef.current?.reload();
             return true;

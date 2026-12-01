@@ -106,7 +106,7 @@ curl -sS -X POST https://<your-host>/api/v1/auth/payload-key \
 
 # 3) 按索引读技能正文
 curl -sS https://<your-host>/api/v1/skills/user-management \
-  -H "Authorization: Bearer $TOKEN" -H "X-Payload: v1.<key_id>.<seq>"
+  -H "Authorization: Bearer $TOKEN" -H "X-Payload: v1.<key_id>.<seq>.<tag>"
 ```
 
 给不同客户端的建议：

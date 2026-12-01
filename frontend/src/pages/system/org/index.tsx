@@ -15,8 +15,7 @@ import EntityModalForm from '@/components/EntityModalForm';
 import { actionColumnWidth } from '@/utils/actionColumnWidth';
 import { STATUS_ENUM } from '@/constants/status';
 import { errorMessage } from '@/utils/error';
-import { apiRequest } from '@/services/request';
-import type { Org } from '@/services/types';
+import { deleteOrg, listOrgs, saveOrg, type Org } from '@/services/system/org';
 
 const STATUS_OPTIONS = [
   { value: 'enabled', label: '启用' },
@@ -78,7 +77,7 @@ export default function OrgPage() {
   /** 加载整棵组织树；失败时提示并返回空数组，避免 ProTable 静默失败。 */
   const loadOrgs = useCallback(async () => {
     try {
-      const data = await apiRequest<Org[]>('/orgs');
+      const data = await listOrgs();
       setOrgs(data);
       // 仅在首次加载时全部展开，之后保留用户的折叠状态
       if (!expandedInitRef.current) {
@@ -94,7 +93,7 @@ export default function OrgPage() {
 
   const removeOrg = async (record: Org) => {
     try {
-      await apiRequest<void>(`/orgs/${record.id}`, { method: 'DELETE' });
+      await deleteOrg(record.id);
       message.success('组织已删除');
       actionRef.current?.reload();
       await loadOrgs();
@@ -201,10 +200,7 @@ export default function OrgPage() {
         }
         onFinish={async (values) => {
           try {
-            await apiRequest<void>(editing ? `/orgs/${editing.id}` : '/orgs', {
-              method: editing ? 'PUT' : 'POST',
-              body: { ...values, parent_id: values.parent_id ?? null },
-            });
+            await saveOrg({ ...values, parent_id: values.parent_id ?? null }, editing?.id);
             message.success(editing ? '组织已更新' : '组织已创建');
             actionRef.current?.reload();
             await loadOrgs();

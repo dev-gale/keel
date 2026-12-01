@@ -1,4 +1,4 @@
-import type { Profile } from './request';
+import type { Profile } from './types';
 
 export interface InitialState {
   profile?: Profile;
@@ -25,10 +25,6 @@ export function canPath(profile: Profile | undefined, path: string): boolean {
 
 export function isSuper(profile: Profile | undefined): boolean {
   return Boolean(profile?.roles.includes('super_admin'));
-}
-
-export function hasFeature(profile: Profile | undefined, feature: 'tenant'): boolean {
-  return Boolean(profile?.features?.[feature]);
 }
 
 function hasFullAccess(profile: Profile): boolean {

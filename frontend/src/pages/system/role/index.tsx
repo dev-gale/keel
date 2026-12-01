@@ -18,9 +18,15 @@ import { actionColumnWidth } from '@/utils/actionColumnWidth';
 import { MODAL_MAX_WIDTH, MODAL_TOP, modalWidthFor } from '@/constants/modalWidth';
 import { formLabelWidth } from '@/utils/formLabelWidth';
 import { DATA_SCOPE_ENUM, STATUS_ENUM } from '@/constants/status';
-import { apiRequest, type PageData } from '@/services/request';
+import { listAPIs, type API } from '@/services/system/api';
+import { listMenus, type Menu } from '@/services/system/menu';
+import { listOrgs, type Org } from '@/services/system/org';
+import {
+  createRole, deleteRole, getRole, grantRoleMenus, listRoles, updateRole, updateRoleStatus, type Role, type RoleInput,
+} from '@/services/system/role';
 import { errorMessage } from '@/utils/error';
-import type { API, Menu, Org, Role, TableRequestParams, TreeSelectOption } from '@/services/types';
+import type { TableRequestParams } from '@/utils/query';
+import type { TreeSelectOption } from '@/utils/tree';
 
 interface RoleFormValues {
   code: string;
@@ -77,7 +83,7 @@ async function fetchRoles(params: TableRequestParams) {
   if (keyword) query.set('keyword', keyword);
   const status = textValue(params.status);
   if (status) query.set('status', status);
-  const page = await apiRequest<PageData<Role>>(`/roles?${query.toString()}`);
+  const page = await listRoles(query);
   return { data: page.items, total: page.total, success: true };
 }
 
@@ -87,10 +93,7 @@ function RoleStatusSwitch({ record, onChanged }: { record: Role; onChanged: () =
       status={record.status}
       record={record}
       onToggle={async (next) => {
-        await apiRequest<void>(`/roles/${record.id}/status`, {
-          method: 'PUT',
-          body: { status: next },
-        });
+        await updateRoleStatus(record.id, next);
         onChanged();
       }}
     />
@@ -109,7 +112,7 @@ function RoleFormModal({
   const { message } = App.useApp();
 
   const handleFinish = async (values: RoleFormValues) => {
-    const body = {
+    const body: RoleInput = {
       code: values.code.trim(),
       name: values.name.trim(),
       data_scope: values.data_scope,
@@ -118,10 +121,10 @@ function RoleFormModal({
     };
     try {
       if (record) {
-        await apiRequest<void>(`/roles/${record.id}`, { method: 'PUT', body });
+        await updateRole(record.id, body);
         message.success('角色已更新');
       } else {
-        await apiRequest<{ id: number }>('/roles', { method: 'POST', body });
+        await createRole(body);
         message.success('角色已创建');
       }
       onSaved();
@@ -186,7 +189,7 @@ function RoleFormModal({
               name="org_ids"
               label="可见组织"
               placeholder="请选择组织"
-              request={async () => toOrgTreeNodes(await apiRequest<Org[]>('/orgs'))}
+              request={async () => toOrgTreeNodes(await listOrgs())}
               rules={[{ required: true, message: '请选择至少一个组织' }]}
               fieldProps={{
                 treeCheckable: true,
@@ -228,9 +231,9 @@ function MenuGrantDrawer({
     void (async () => {
       try {
         const [menuList, detail, apiPage] = await Promise.all([
-          apiRequest<Menu[]>('/menus'),
-          apiRequest<Role>(`/roles/${role.id}`).catch(() => undefined),
-          apiRequest<PageData<API>>('/apis?page_size=200').catch(() => undefined),
+          listMenus(),
+          getRole(role.id).catch(() => undefined),
+          listAPIs(new URLSearchParams({ page_size: '200' })).catch(() => undefined),
         ]);
         if (cancelled) return;
         setMenus(menuList);
@@ -278,10 +281,7 @@ function MenuGrantDrawer({
   const handleSave = async () => {
     setSaving(true);
     try {
-      await apiRequest<void>(`/roles/${role.id}/menus`, {
-        method: 'PUT',
-        body: { menu_ids: toNumberKeys(checkedKeys) },
-      });
+      await grantRoleMenus(role.id, toNumberKeys(checkedKeys));
       message.success('菜单授权已保存');
       onSaved();
     } catch (error) {
@@ -369,7 +369,7 @@ export default function RolePage() {
 
   const removeRole = async (id: number) => {
     try {
-      await apiRequest<void>(`/roles/${id}`, { method: 'DELETE' });
+      await deleteRole(id);
       message.success('角色已删除');
       actionRef.current?.reload();
     } catch (error) {

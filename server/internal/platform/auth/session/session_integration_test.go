@@ -55,7 +55,7 @@ func TestAuthenticateWarmRedisBatches(t *testing.T) {
 	if !slices.Equal(hook.names, []string{"get", "mget"}) {
 		t.Fatalf("warm Redis commands = %v", hook.names)
 	}
-	for _, key := range []string{userVersionKey(user.ID), tenantVersionKey(user.TenantID)} {
+	for _, key := range []string{userVersionKey(user.ID), sessionVersionKey(info.SessionID)} {
 		if err := s.redis.Del(ctx, key).Err(); err != nil {
 			t.Fatal(err)
 		}
@@ -95,18 +95,10 @@ func newIntegrationSession(t testing.TB) (*Service, model.User) {
 		t.Fatal(err)
 	}
 	code := fmt.Sprintf("x1_session_%d", time.Now().UnixNano())
-	tenant := model.Tenant{Name: code, Code: code, Status: "enabled"}
-	tenant.TenantID = 1
-	if err := db.Create(&tenant).Error; err != nil {
-		t.Fatal(err)
-	}
 	user := model.User{Username: code, Status: "enabled", PasswordHash: "unused"}
-	user.TenantID = tenant.ID
 	t.Cleanup(func() {
-		_ = db.Exec("DELETE FROM outbox_events WHERE tenant_id = ?", tenant.ID).Error
-		_ = db.Where("type = ? AND tenant_id = ?", "login", tenant.ID).Delete(&model.SysLog{}).Error
+		_ = db.Where("type = ? AND user_id = ?", "login", user.ID).Delete(&model.SysLog{}).Error
 		_ = db.Unscoped().Delete(&user).Error
-		_ = db.Unscoped().Delete(&tenant).Error
 	})
 	if err := db.Create(&user).Error; err != nil {
 		t.Fatal(err)
@@ -115,7 +107,7 @@ func newIntegrationSession(t testing.TB) (*Service, model.User) {
 		AccessTTL: config.Duration{Duration: time.Minute}, RefreshTTL: config.Duration{Duration: time.Hour},
 		SessionAbsoluteTTL: config.Duration{Duration: time.Hour}, MaxSessionsPerUser: 100,
 	}
-	return New(db, rdb, cfg, config.Features{}, token.NewManager(code), nil, slog.Default()), user
+	return New(db, rdb, cfg, token.NewManager(code), nil, slog.Default()), user
 }
 
 func TestRefreshReconcileInterruptedPublication(t *testing.T) {
@@ -156,7 +148,7 @@ func BenchmarkAuthenticateWarm(b *testing.B) {
 	}
 	b.Cleanup(func() {
 		_ = s.redis.Del(context.Background(), accessPrefix+s.tokens.Hash(login.AccessToken), sessionIndex(info.SessionID),
-			sessionVersionKey(info.SessionID), userVersionKey(user.ID), tenantVersionKey(user.TenantID)).Err()
+			sessionVersionKey(info.SessionID), userVersionKey(user.ID)).Err()
 	})
 	b.StartTimer()
 	b.RunParallel(func(pb *testing.PB) {
@@ -232,7 +224,7 @@ func TestRefreshPublicationRollbackAndLuaFailure(t *testing.T) {
 	oldKey := accessPrefix + s.tokens.Hash(login.AccessToken)
 	t.Cleanup(func() {
 		_ = s.redis.Del(context.Background(), oldKey, sessionIndex(info.SessionID), sessionVersionKey(info.SessionID),
-			userVersionKey(user.ID), tenantVersionKey(user.TenantID), revokedPrefix+s.tokens.Hash(login.AccessToken)).Err()
+			userVersionKey(user.ID), revokedPrefix+s.tokens.Hash(login.AccessToken)).Err()
 	})
 	fault := errors.New("injected rotation rollback")
 	if err := s.db.Callback().Update().Before("gorm:update").Register("test:refresh", func(db *gorm.DB) {
@@ -325,7 +317,7 @@ func TestRevokeDuringSessionIssue(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		_ = s.redis.Del(context.Background(), accessPrefix+s.tokens.Hash(previous.AccessToken), sessionIndex(info.SessionID),
-			sessionVersionKey(info.SessionID), userVersionKey(user.ID), tenantVersionKey(user.TenantID)).Err()
+			sessionVersionKey(info.SessionID), userVersionKey(user.ID)).Err()
 	})
 	if _, err := s.Authenticate(ctx, previous.AccessToken); !errors.Is(err, ErrSessionRevoked) {
 		t.Fatalf("pre-revocation token accepted: %v", err)

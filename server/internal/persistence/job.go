@@ -19,7 +19,7 @@ func (Job) TableName() string { return "sys_jobs" }
 
 type JobRun struct {
 	Base
-	TenantID     int64      `json:"-"`
+
 	JobID        int64      `json:"job_id"`
 	JobName      string     `json:"job_name"`
 	TriggerType  string     `json:"trigger_type"`

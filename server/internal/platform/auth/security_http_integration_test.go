@@ -199,7 +199,7 @@ func TestX4OIDCUnlinkHTTP(t *testing.T) {
 				}
 			}
 			for _, provider := range test.providers {
-				identity := model.AuthIdentity{TenantID: user.TenantID, UserID: user.ID, Provider: provider, Subject: user.Username}
+				identity := model.AuthIdentity{UserID: user.ID, Provider: provider, Subject: user.Username}
 				if err := db.Create(&identity).Error; err != nil {
 					t.Fatal(err)
 				}

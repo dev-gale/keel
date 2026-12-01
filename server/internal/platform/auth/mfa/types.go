@@ -5,7 +5,6 @@ import "time"
 // Challenge is the Redis payload buffering a pending MFA step.
 type Challenge struct {
 	UserID    int64     `json:"user_id"`
-	TenantID  int64     `json:"tenant_id"`
 	UserSV    int64     `json:"user_sv"`
 	Kind      string    `json:"kind"`
 	ExpiresAt time.Time `json:"expires_at"`

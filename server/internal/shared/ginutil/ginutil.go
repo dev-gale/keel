@@ -38,13 +38,3 @@ func Actor(c *gin.Context) contextx.Principal {
 	principal, _ := contextx.PrincipalFrom(c.Request.Context())
 	return principal
 }
-
-// TenantID returns the principal tenant, falling back to defaultTenant when
-// the request has no tenant-scoped principal.
-func TenantID(c *gin.Context, defaultTenant int64) int64 {
-	principal, ok := contextx.PrincipalFrom(c.Request.Context())
-	if ok && principal.TenantID != 0 {
-		return principal.TenantID
-	}
-	return defaultTenant
-}

@@ -8,20 +8,20 @@ import (
 
 // Repository persists roles and their menu/org grants.
 type Repository interface {
-	Options(ctx context.Context, tenantID int64, query options.Query) ([]options.View, error)
+	Options(ctx context.Context, query options.Query) ([]options.View, error)
 	List(ctx context.Context, filter RoleFilter) (RolePage, error)
-	Get(ctx context.Context, tenantID, id int64) (RoleDetail, error)
+	Get(ctx context.Context, id int64) (RoleDetail, error)
 	Create(ctx context.Context, entry *Role) error
-	Update(ctx context.Context, tenantID, id int64, changes RoleChanges) error
-	SetStatus(ctx context.Context, tenantID, id int64, status string, actorID int64) error
-	Delete(ctx context.Context, tenantID, id int64) error
-	DeleteMenus(ctx context.Context, tenantID, roleID int64) error
-	ReplaceMenus(ctx context.Context, tenantID, roleID int64, menuIDs []int64) error
-	ReplaceOrgs(ctx context.Context, tenantID, roleID int64, orgIDs []int64) error
-	UserIDs(ctx context.Context, tenantID, roleID int64) ([]int64, error)
-	CountUsers(ctx context.Context, tenantID, roleID int64) (int64, error)
-	MenuParents(ctx context.Context, tenantID int64) (map[int64]*int64, error)
-	ValidateOrgs(ctx context.Context, tenantID int64, ids []int64) error
+	Update(ctx context.Context, id int64, changes RoleChanges) error
+	SetStatus(ctx context.Context, id int64, status string, actorID int64) error
+	Delete(ctx context.Context, id int64) error
+	DeleteMenus(ctx context.Context, roleID int64) error
+	ReplaceMenus(ctx context.Context, roleID int64, menuIDs []int64) error
+	ReplaceOrgs(ctx context.Context, roleID int64, orgIDs []int64) error
+	UserIDs(ctx context.Context, roleID int64) ([]int64, error)
+	CountUsers(ctx context.Context, roleID int64) (int64, error)
+	MenuParents(ctx context.Context) (map[int64]*int64, error)
+	ValidateOrgs(ctx context.Context, ids []int64) error
 }
 
 // RoleChanges carries the mutable columns of one role update.
@@ -45,5 +45,5 @@ type SessionRevoker interface {
 
 // PolicyReloader schedules the policy refresh in the current transaction.
 type PolicyReloader interface {
-	EnqueueReload(ctx context.Context, tenantID int64) error
+	EnqueueReload(ctx context.Context) error
 }

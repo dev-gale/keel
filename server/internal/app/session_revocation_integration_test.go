@@ -2,12 +2,14 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -15,13 +17,13 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lib/pq"
 	"github.com/pquerna/otp/totp"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
 	"keel/server/internal/config"
 	"keel/server/internal/modules/system/role"
-	"keel/server/internal/modules/system/tenant"
 	model "keel/server/internal/persistence"
 	"keel/server/internal/platform/auth"
 	"keel/server/internal/platform/authz"
@@ -41,35 +43,61 @@ type x1Fixture struct {
 	auth    *auth.Service
 	authz   *authz.Service
 	router  *gin.Engine
-	tenant  model.Tenant
 	user    model.User
 	offline atomic.Bool
 }
 
-func setupX1(t *testing.T, rls bool) *x1Fixture {
+func setupX1(t *testing.T) *x1Fixture {
 	t.Helper()
-	dsn, runtime, addr := os.Getenv("TEST_DATABASE_DSN"), os.Getenv("TEST_RUNTIME_DATABASE_DSN"), os.Getenv("TEST_REDIS_ADDR")
-	if dsn == "" || addr == "" || rls && runtime == "" {
-		t.Skip("set TEST_DATABASE_DSN and TEST_REDIS_ADDR, plus TEST_RUNTIME_DATABASE_DSN for RLS")
+	dsn, addr := os.Getenv("TEST_DATABASE_DSN"), os.Getenv("TEST_REDIS_ADDR")
+	if dsn == "" || addr == "" {
+		t.Skip("set TEST_DATABASE_DSN and TEST_REDIS_ADDR")
 	}
-	if err := database.Migrate(dsn); err != nil {
-		t.Fatal(err)
+	base, err := url.Parse(dsn)
+	if err != nil || (base.Scheme != "postgres" && base.Scheme != "postgresql") {
+		t.Fatal("TEST_DATABASE_DSN must be a PostgreSQL URL")
 	}
-	if !rls {
-		runtime = ""
-	}
-	db, manager, err := database.OpenTenantAware(config.DatabaseConfig{DSN: dsn, RuntimeDSN: runtime}, false)
+	q := base.Query()
+	q.Del("dbname")
+	q.Del("database")
+	base.RawQuery = q.Encode()
+	base.Path, base.RawPath = "/postgres", ""
+	admin, err := sql.Open("postgres", base.String())
 	if err != nil {
 		t.Fatal(err)
 	}
-	control := manager.ControlSQL()
-	if control == nil {
-		control, err = db.DB()
-		if err != nil {
-			t.Fatal(err)
-		}
+	t.Cleanup(func() { _ = admin.Close() })
+	name := fmt.Sprintf("keel_app_test_%d", time.Now().UnixNano())
+	ident := pq.QuoteIdentifier(name)
+	if _, err := admin.ExecContext(t.Context(), "CREATE DATABASE "+ident+" TEMPLATE template0"); err != nil {
+		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = manager.Close(); _ = control.Close() })
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if _, err := admin.ExecContext(ctx, "DROP DATABASE "+ident); err != nil {
+			t.Error(err)
+		}
+	})
+	base.Path = "/" + name
+	if err := database.Migrate(base.String()); err != nil {
+		t.Fatal(err)
+	}
+	db, err := database.Open(config.DatabaseConfig{DSN: base.String()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pool.Close() })
+	// Separate IDs across PostgreSQL fixtures that share one test Redis.
+	start := time.Now().UnixMicro()
+	if err := db.Exec(`SELECT setval(pg_get_serial_sequence('sys_users', 'id'), ?),
+		setval(pg_get_serial_sequence('auth_sessions', 'id'), ?)`, start, start).Error; err != nil {
+		t.Fatal(err)
+	}
 	rdb := redis.NewClient(&redis.Options{Addr: addr, DB: 13})
 	t.Cleanup(func() { _ = rdb.Close() })
 	if err := rdb.Ping(t.Context()).Err(); err != nil {
@@ -83,31 +111,18 @@ func setupX1(t *testing.T, rls bool) *x1Fixture {
 		MFA: config.MFAConfig{Enabled: true, Issuer: "X1", EncryptionKey: "test-session-revocation-mfa-secret", RecoveryCodes: 4},
 	}
 	logger, metrics := slog.Default(), observability.NewMetrics()
-	service, err := auth.NewService(db, rdb, cfg, config.Features{TenantEnabled: true}, metrics, logger)
+	service, err := auth.NewService(db, rdb, cfg, metrics, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f := &x1Fixture{db: db, redis: rdb, auth: service, authz: authz.NewService(db, rdb, logger, metrics), router: gin.New()}
 	rdb.AddHook(x1RedisHook{offline: &f.offline})
 	code := fmt.Sprintf("x1_app_%d", time.Now().UnixNano())
-	f.tenant = model.Tenant{Name: code, Code: code, Status: "enabled"}
-	f.tenant.TenantID = 1
-	if err := db.Create(&f.tenant).Error; err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		for _, table := range []string{"outbox_events", "sys_logs", "auth_factors", "auth_recovery_codes",
-			"sys_user_roles", "sys_role_menus", "sys_menu_apis", "sys_roles", "sys_menus", "sys_apis", "sys_users"} {
-			_ = db.Exec("DELETE FROM "+table+" WHERE tenant_id = ?", f.tenant.ID).Error
-		}
-		_ = db.Unscoped().Delete(&f.tenant).Error
-	})
 	hash, err := auth.HashPassword(x1Password)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.user = model.User{Username: code, Nickname: code, Status: "enabled", PasswordHash: hash}
-	f.user.TenantID = f.tenant.ID
 	if err := db.Create(&f.user).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +159,7 @@ func (h x1RedisHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.P
 
 func (f *x1Fixture) login(t *testing.T, password string) *auth.LoginResult {
 	t.Helper()
-	result, err := f.auth.LoginWithTenant(t.Context(), f.tenant.Code, f.user.Username, password, "", "", "127.0.0.1", "x1-test", "")
+	result, err := f.auth.Login(t.Context(), f.user.Username, password, "", "", "127.0.0.1", "x1-test", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +192,7 @@ func (f *x1Fixture) request(t *testing.T, method, path, token, body string, cook
 func (f *x1Fixture) deliver(t *testing.T, kind string, handler outbox.Handler) {
 	t.Helper()
 	var events []outbox.Event
-	if err := f.db.Table("outbox_events").Where("tenant_id = ? AND kind = ? AND done_at IS NULL", f.tenant.ID, kind).Find(&events).Error; err != nil {
+	if err := f.db.Table("outbox_events").Where("kind = ? AND done_at IS NULL", kind).Find(&events).Error; err != nil {
 		t.Fatal(err)
 	}
 	if len(events) == 0 {
@@ -194,7 +209,7 @@ func (f *x1Fixture) deliver(t *testing.T, kind string, handler outbox.Handler) {
 }
 
 func TestX1PasswordLogoutAndRedisOutage(t *testing.T) {
-	f := setupX1(t, false)
+	f := setupX1(t)
 	login := f.login(t, x1Password)
 	f.request(t, "GET", "/auth/me", login.AccessToken, "", nil, 200, 0)
 	newPassword := "NewPassword@Test123"
@@ -232,7 +247,7 @@ func TestX1PasswordLogoutAndRedisOutage(t *testing.T) {
 }
 
 func TestX1MFARevocationRollback(t *testing.T) {
-	f := setupX1(t, false)
+	f := setupX1(t)
 	login := f.login(t, x1Password)
 	other := f.login(t, x1Password)
 	setup, err := f.auth.SetupMFAForUser(t.Context(), f.user.ID)
@@ -265,43 +280,26 @@ func TestX1MFARevocationRollback(t *testing.T) {
 	f.request(t, "GET", "/auth/me", other.AccessToken, "", nil, 401, apperror.CodeSessionRevoked)
 }
 
-func TestX1DisableTenantAPI(t *testing.T) {
-	f := setupX1(t, true)
-	login := f.login(t, x1Password)
-	f.request(t, "GET", "/auth/me", login.AccessToken, "", nil, 200, 0)
-	protected := f.router.Group("", func(c *gin.Context) {
-		p := contextx.Principal{UserID: f.user.ID, TenantID: 1, IsSuper: true}
-		c.Request = c.Request.WithContext(contextx.WithPrincipal(c.Request.Context(), p))
-	})
-	svc := tenant.NewService(tenant.NewGormRepository(f.db), policyReloaderAdapter{f.authz}, tenantRevokerAdapter{f.auth}, passwordAdapter{12}, true)
-	tenant.NewHandler(svc, datascope.NewResolver(f.db)).RegisterRoutes(protected)
-	f.request(t, "PUT", fmt.Sprintf("/tenants/%d", f.tenant.ID), "", `{"name":"Disabled tenant","status":"disabled"}`, nil, 200, 0)
-	f.request(t, "GET", "/auth/me", login.AccessToken, "", nil, 401, apperror.CodeSessionRevoked)
-	f.request(t, "POST", "/auth/refresh", "", "", &http.Cookie{Name: f.auth.Config().CookieName, Value: login.RefreshToken}, 401, 0)
-	f.deliver(t, outbox.SessionPurgeRedis, f.auth.HandleSessionPurge)
-}
-
 type failingRoleUsers struct{ *role.GormRepository }
 
-func (failingRoleUsers) UserIDs(context.Context, int64, int64) ([]int64, error) {
+func (failingRoleUsers) UserIDs(context.Context, int64) ([]int64, error) {
 	return nil, errors.New("injected UserIDs failure")
 }
 
 func TestX1RoleMenuRevokeAndReload(t *testing.T) {
-	f := setupX1(t, true)
+	f := setupX1(t)
 	entry := model.Role{Code: "x1_observer", Name: "Observer", Status: "enabled", DataScope: "self"}
 	menu := model.Menu{Type: "menu", Code: "x1_menu", Name: "X1", Status: "enabled"}
 	api := model.API{Path: "/x1-resource", Method: "GET", Name: "X1", Status: "enabled"}
-	entry.TenantID, menu.TenantID, api.TenantID = f.tenant.ID, f.tenant.ID, f.tenant.ID
 	for _, item := range []any{&entry, &menu, &api} {
 		if err := f.db.Create(item).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, link := range []any{
-		&model.UserRole{TenantID: f.tenant.ID, UserID: f.user.ID, RoleID: entry.ID},
-		&model.RoleMenu{TenantID: f.tenant.ID, RoleID: entry.ID, MenuID: menu.ID},
-		&model.MenuAPI{TenantID: f.tenant.ID, MenuID: menu.ID, APIID: api.ID},
+		&model.UserRole{UserID: f.user.ID, RoleID: entry.ID},
+		&model.RoleMenu{RoleID: entry.ID, MenuID: menu.ID},
+		&model.MenuAPI{MenuID: menu.ID, APIID: api.ID},
 	} {
 		if err := f.db.Create(link).Error; err != nil {
 			t.Fatal(err)
@@ -316,7 +314,7 @@ func TestX1RoleMenuRevokeAndReload(t *testing.T) {
 	repo := role.NewGormRepository(f.db)
 	sessions, policy := sessionRevokerAdapter{f.auth}, policyReloaderAdapter{f.authz}
 	protected := f.router.Group("", func(c *gin.Context) {
-		p := contextx.Principal{UserID: f.user.ID, TenantID: f.tenant.ID, IsSuper: true}
+		p := contextx.Principal{UserID: f.user.ID, IsSuper: true}
 		c.Request = c.Request.WithContext(contextx.WithPrincipal(c.Request.Context(), p))
 	})
 	broken := role.NewService(failingRoleUsers{repo}, repo, sessions, policy, slog.Default())

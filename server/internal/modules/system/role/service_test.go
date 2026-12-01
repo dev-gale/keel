@@ -11,7 +11,7 @@ type menuParentsRepo struct {
 	parents map[int64]*int64
 }
 
-func (r menuParentsRepo) MenuParents(context.Context, int64) (map[int64]*int64, error) {
+func (r menuParentsRepo) MenuParents(context.Context) (map[int64]*int64, error) {
 	return r.parents, nil
 }
 
@@ -35,14 +35,14 @@ func TestCompleteMenuIDs(t *testing.T) {
 		{name: "shared ancestor", ids: []int64{3, 4}, want: []int64{3, 2, 1, 4}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := svc.completeMenuIDs(t.Context(), 1, tc.ids)
+			got, err := svc.completeMenuIDs(t.Context(), tc.ids)
 			if err != nil || !slices.Equal(got, tc.want) {
 				t.Fatalf("completeMenuIDs(%v) = %v, %v, want %v", tc.ids, got, err, tc.want)
 			}
 		})
 	}
 	for _, id := range []int64{0, 9, 100} {
-		if _, err := svc.completeMenuIDs(t.Context(), 1, []int64{id}); err == nil {
+		if _, err := svc.completeMenuIDs(t.Context(), []int64{id}); err == nil {
 			t.Errorf("completeMenuIDs accepted invalid menu %d", id)
 		}
 	}

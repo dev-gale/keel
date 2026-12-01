@@ -23,24 +23,13 @@ import (
 )
 
 func TestP2DictionaryCacheIntegration(t *testing.T) {
-	f := setupX1(t, true)
-	tenantID := f.tenant.ID
-	principal := contextx.Principal{TenantID: tenantID, UserID: f.user.ID}
+	f := setupX1(t)
+	principal := contextx.Principal{UserID: f.user.ID}
 	ctx := contextx.WithPrincipal(t.Context(), principal)
-	actor := dictionary.Actor{TenantID: tenantID, UserID: f.user.ID}
-	t.Cleanup(func() {
-		for _, table := range []string{"sys_dict_items", "sys_dict_types"} {
-			if err := f.db.Exec("DELETE FROM "+table+" WHERE tenant_id = ?", tenantID).Error; err != nil {
-				t.Error(err)
-			}
-		}
-	})
+	actor := dictionary.Actor{UserID: f.user.ID}
 	types := []model.DictType{
 		{Code: "source", Name: "Source", Status: "enabled"},
 		{Code: "destination", Name: "Destination", Status: "enabled"},
-	}
-	for i := range types {
-		types[i].TenantID = tenantID
 	}
 	if err := f.db.Create(&types).Error; err != nil {
 		t.Fatal(err)
@@ -103,13 +92,13 @@ func TestP2DictionaryCacheIntegration(t *testing.T) {
 	}
 	var count int64
 	outboxQuery := func() *gorm.DB {
-		return f.db.Table("outbox_events").Where("tenant_id = ? AND kind = ?", tenantID, outbox.DictInvalidate)
+		return f.db.Table("outbox_events").Where("kind = ?", outbox.DictInvalidate)
 	}
 	if err := outboxQuery().Where("done_at IS NOT NULL").Count(&count).Error; err != nil || count != 4 {
 		t.Fatalf("expected four completed events, got %d (%v)", count, err)
 	}
 	assertValues("source")
-	key := fmt.Sprintf("dict:version:%d", tenantID)
+	key := "dict:version"
 	previous, err := f.redis.Get(ctx, key).Result()
 	if err != nil {
 		t.Fatal(err)

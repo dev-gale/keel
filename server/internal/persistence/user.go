@@ -21,7 +21,6 @@ type User struct {
 func (User) TableName() string { return "sys_users" }
 
 type UserPosition struct {
-	TenantID   int64 `gorm:"primaryKey"`
 	UserID     int64 `gorm:"primaryKey"`
 	PositionID int64 `gorm:"primaryKey"`
 }
@@ -29,16 +28,15 @@ type UserPosition struct {
 func (UserPosition) TableName() string { return "sys_user_positions" }
 
 type UserRole struct {
-	TenantID int64 `gorm:"primaryKey"`
-	UserID   int64 `gorm:"primaryKey"`
-	RoleID   int64 `gorm:"primaryKey"`
+	UserID int64 `gorm:"primaryKey"`
+	RoleID int64 `gorm:"primaryKey"`
 }
 
 func (UserRole) TableName() string { return "sys_user_roles" }
 
 type AuthSession struct {
 	Base
-	TenantID          int64      `json:"-"`
+
 	UserID            int64      `json:"user_id"`
 	DeviceName        string     `json:"device_name"`
 	IP                string     `json:"ip"`
@@ -47,10 +45,10 @@ type AuthSession struct {
 	AbsoluteExpiresAt time.Time  `json:"absolute_expires_at"`
 	RevokedAt         *time.Time `json:"revoked_at"`
 	RevokeReason      string     `json:"revoke_reason"`
-	PlatformSession   bool       `json:"-"`
-	UserSV            int64      `json:"-"`
-	TenantSV          int64      `json:"-"`
-	AccessPendingAt   *time.Time `json:"-"`
+
+	UserSV int64 `json:"-"`
+
+	AccessPendingAt *time.Time `json:"-"`
 }
 
 func (AuthSession) TableName() string { return "auth_sessions" }
@@ -69,7 +67,7 @@ func (AuthProvider) TableName() string { return "auth_providers" }
 
 type AuthIdentity struct {
 	Base
-	TenantID int64  `json:"-"`
+
 	Provider string `json:"provider"`
 	Subject  string `json:"-"`
 	UserID   int64  `json:"user_id"`
@@ -80,7 +78,7 @@ func (AuthIdentity) TableName() string { return "auth_identities" }
 
 type AuthFactor struct {
 	Base
-	TenantID        int64      `json:"-"`
+
 	UserID          int64      `json:"user_id"`
 	Type            string     `json:"type"`
 	SecretEncrypted string     `json:"-"`
@@ -93,7 +91,7 @@ func (AuthFactor) TableName() string { return "auth_factors" }
 
 type AuthRecoveryCode struct {
 	Base
-	TenantID int64      `json:"-"`
+
 	UserID   int64      `json:"user_id"`
 	CodeHash string     `json:"-"`
 	UsedAt   *time.Time `json:"used_at"`
@@ -103,7 +101,7 @@ func (AuthRecoveryCode) TableName() string { return "auth_recovery_codes" }
 
 type AuthRefreshToken struct {
 	Base
-	TenantID     int64      `json:"-"`
+
 	SessionID    int64      `json:"session_id"`
 	TokenHash    string     `json:"-"`
 	Generation   int        `json:"generation"`

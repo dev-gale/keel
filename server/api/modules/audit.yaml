@@ -1,0 +1,86 @@
+# Keel OpenAPI fragment. Entry point: ../openapi.yaml
+paths:
+  /logs:
+    get:
+      tags: [Audit]
+      summary: 日志查询
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/ListPage"
+        - $ref: "./common.yaml#/components/parameters/ListPageSize"
+        - { name: type, in: query, schema: { type: string, enum: [operation, login, request] } }
+        - { name: username, in: query, description: 用户名模糊匹配, schema: { type: string } }
+        - { name: module, in: query, description: 模块精确匹配, schema: { type: string } }
+        - { name: action, in: query, description: 操作动作精确匹配, schema: { type: string } }
+        - $ref: "#/components/parameters/RequestID"
+        - { name: method, in: query, description: HTTP 方法精确匹配, schema: { type: string } }
+        - { name: route_path, in: query, description: 路由路径模糊匹配, schema: { type: string } }
+        - { name: success, in: query, description: 按登录是否成功过滤, schema: { type: boolean } }
+        - { name: result, in: query, description: 日志结果精确匹配, schema: { type: string } }
+        - { name: mine, in: query, description: 仅查看当前用户的日志, schema: { type: boolean, default: false } }
+        - $ref: "#/components/parameters/LogStartAt"
+        - $ref: "#/components/parameters/LogEndAt"
+      responses:
+        "200": { $ref: "#/components/responses/LogPage" }
+        "400": { $ref: "./common.yaml#/components/responses/InvalidArgument" }
+components:
+  parameters:
+    RequestID:
+      name: request_id
+      in: query
+      description: 请求 ID 精确匹配
+      schema: { type: string }
+    LogStartAt:
+      name: start_at
+      in: query
+      description: RFC3339 起点，包含边界。两端均给出时，起点须不晚于终点，且相差最多 90 天（2160 小时）。
+      schema: { type: string, format: date-time }
+    LogEndAt:
+      name: end_at
+      in: query
+      description: RFC3339 终点，包含边界。可单独使用。
+      schema: { type: string, format: date-time }
+  responses:
+    LogPage:
+      description: 日志分页
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: { type: integer, example: 0 }
+              message: { type: string }
+              request_id: { type: string }
+              data:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/LogView" }
+                  total: { type: integer }
+                  page: { type: integer }
+                  page_size: { type: integer }
+  schemas:
+    LogView:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        type: { type: string, enum: [operation, login, request] }
+        user_id: { type: integer, format: int64 }
+        username: { type: string }
+        module: { type: string }
+        action: { type: string }
+        target_type: { type: string }
+        target_id: { type: string }
+        detail_json: { type: string, description: JSON 文本 }
+        request_id: { type: string }
+        method: { type: string }
+        route_path: { type: string }
+        status: { type: integer }
+        latency_ms: { type: integer, format: int64 }
+        result: { type: string, enum: [succeeded, denied, failed, ''], description: 历史操作日志为空 }
+        status_code: { type: integer }
+        success: { type: [boolean, "null"], description: 仅登录日志有值 }
+        reason_code: { type: string }
+        user_agent: { type: string }
+        session_id: { type: [integer, "null"], format: int64 }
+        created_at: { type: string, example: '2026-01-01 00:00:00' }

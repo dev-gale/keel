@@ -1,19 +1,10 @@
 import { BookOutlined, DatabaseOutlined, HeartOutlined, UserOutlined } from '@ant-design/icons';
 import { Alert, Card, Drawer, Empty, Skeleton, Typography, theme } from 'antd';
 import { type CSSProperties, useEffect, useState } from 'react';
-import { apiRequest } from '@/services/request';
+import { getSkill, listSkills, type Skill, type SkillSummary } from '@/services/ai/skills';
 import { errorMessage } from '@/utils/error';
 import { AIPage } from '../shared';
 import { Markdown } from './Markdown';
-
-interface SkillSummary {
-  name: string;
-  description: string;
-}
-
-interface Skill extends SkillSummary {
-  content: string;
-}
 
 const icons = new Map([
   ['user-management', UserOutlined],
@@ -31,7 +22,7 @@ export default function Skills() {
 
   useEffect(() => {
     const controller = new AbortController();
-    apiRequest<{ items: SkillSummary[] }>('/skills', { signal: controller.signal })
+    listSkills(controller.signal)
       .then((data) => { if (!controller.signal.aborted) setItems(data.items); })
       .catch((error: unknown) => { if (!controller.signal.aborted) setListError(errorMessage(error)); });
     return () => controller.abort();
@@ -40,7 +31,7 @@ export default function Skills() {
   useEffect(() => {
     if (!selection) return;
     const controller = new AbortController();
-    apiRequest<Skill>(`/skills/${encodeURIComponent(selection.name)}`, { signal: controller.signal })
+    getSkill(selection.name, controller.signal)
       .then((data) => { if (!controller.signal.aborted) setSkill(data); })
       .catch((error: unknown) => { if (!controller.signal.aborted) setDetailError(errorMessage(error)); });
     return () => controller.abort();

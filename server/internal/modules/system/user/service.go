@@ -16,8 +16,7 @@ const revokeReason = "permissions_changed"
 // Actor carries the acting principal for auditing columns and self-service
 // guards.
 type Actor struct {
-	UserID   int64
-	TenantID int64
+	UserID int64
 }
 
 // Service implements the user use cases.
@@ -39,14 +38,14 @@ func NewService(repo Repository, tx Transactor, sessions SessionRevoker, policy 
 }
 
 func (s *Service) List(ctx context.Context, actor Actor, filter UserFilter, page, pageSize int) (UserPage, error) {
-	filter.TenantID = actor.TenantID
+
 	filter.Page = page
 	filter.PageSize = pageSize
 	return s.repo.List(ctx, filter)
 }
 
 func (s *Service) Get(ctx context.Context, actor Actor, id int64, scope ScopeFilter) (UserRow, error) {
-	entry, err := s.repo.GetScoped(ctx, actor.TenantID, id, scope)
+	entry, err := s.repo.GetScoped(ctx, id, scope)
 	if err != nil {
 		return UserRow{}, err
 	}
@@ -80,33 +79,33 @@ func (s *Service) Create(ctx context.Context, actor Actor, input CreateInput, sc
 		return 0, err
 	}
 	entry := User{
-		TenantID: actor.TenantID, OrgID: input.OrgID, Username: input.Username, PasswordHash: hash,
+		OrgID: input.OrgID, Username: input.Username, PasswordHash: hash,
 		Nickname: input.Nickname, Email: input.Email, Phone: input.Phone, Avatar: input.Avatar,
 		Status: input.Status, CreatedBy: actor.UserID, UpdatedBy: actor.UserID,
 	}
 	if err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
 		if input.OrgID != nil {
-			if err := s.repo.ValidateOrgs(ctx, actor.TenantID, []int64{*input.OrgID}); err != nil {
+			if err := s.repo.ValidateOrgs(ctx, []int64{*input.OrgID}); err != nil {
 				return err
 			}
 		}
-		if err := s.repo.ValidateRoles(ctx, actor.TenantID, input.RoleIDs); err != nil {
+		if err := s.repo.ValidateRoles(ctx, input.RoleIDs); err != nil {
 			return err
 		}
-		if err := s.repo.ValidatePositions(ctx, actor.TenantID, input.PositionIDs); err != nil {
+		if err := s.repo.ValidatePositions(ctx, input.PositionIDs); err != nil {
 			return err
 		}
 		if err := s.repo.Create(ctx, &entry); err != nil {
 			return err
 		}
-		if err := s.repo.ReplaceRoles(ctx, actor.TenantID, entry.ID, input.RoleIDs); err != nil {
+		if err := s.repo.ReplaceRoles(ctx, entry.ID, input.RoleIDs); err != nil {
 			return err
 		}
-		if err := s.repo.ReplacePositions(ctx, actor.TenantID, entry.ID, input.PositionIDs); err != nil {
+		if err := s.repo.ReplacePositions(ctx, entry.ID, input.PositionIDs); err != nil {
 			return err
 		}
 		if len(input.RoleIDs) > 0 {
-			return s.policy.EnqueueReload(ctx, actor.TenantID)
+			return s.policy.EnqueueReload(ctx)
 		}
 		return nil
 	}); err != nil {
@@ -125,7 +124,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id int64, input Updat
 	var rolesChanged bool
 	revoke := (input.Status != nil && *input.Status == validate.StatusDisabled) || (input.Username != nil && id == actor.UserID)
 	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		if _, err := s.repo.GetScoped(ctx, actor.TenantID, id, scope); err != nil {
+		if _, err := s.repo.GetScoped(ctx, id, scope); err != nil {
 			return err
 		}
 		if input.OrgID != nil && !canAccessOrg(scope, input.OrgID) {
@@ -155,7 +154,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id int64, input Updat
 			changes.Avatar = input.Avatar
 		}
 		if input.OrgID != nil {
-			if err := s.repo.ValidateOrgs(ctx, actor.TenantID, []int64{*input.OrgID}); err != nil {
+			if err := s.repo.ValidateOrgs(ctx, []int64{*input.OrgID}); err != nil {
 				return err
 			}
 			changes.OrgID = input.OrgID
@@ -166,7 +165,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id int64, input Updat
 			}
 			changes.Status = input.Status
 		}
-		if err := s.repo.Update(ctx, actor.TenantID, id, changes); err != nil {
+		if err := s.repo.Update(ctx, id, changes); err != nil {
 			return err
 		}
 		if input.RoleIDs == nil && input.PositionIDs == nil {
@@ -175,11 +174,11 @@ func (s *Service) Update(ctx context.Context, actor Actor, id int64, input Updat
 			}
 			return nil
 		}
-		currentRoleIDs, err := s.repo.RoleIDs(ctx, actor.TenantID, id)
+		currentRoleIDs, err := s.repo.RoleIDs(ctx, id)
 		if err != nil {
 			return err
 		}
-		currentPositionIDs, err := s.repo.PositionIDs(ctx, actor.TenantID, id)
+		currentPositionIDs, err := s.repo.PositionIDs(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -187,7 +186,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id int64, input Updat
 		newPositionIDs := currentPositionIDs
 		if input.RoleIDs != nil {
 			newRoleIDs = uniqueIDs(*input.RoleIDs)
-			if err := s.repo.ValidateRoles(ctx, actor.TenantID, newRoleIDs); err != nil {
+			if err := s.repo.ValidateRoles(ctx, newRoleIDs); err != nil {
 				return err
 			}
 			rolesChanged = !sameIDs(currentRoleIDs, newRoleIDs)
@@ -197,18 +196,18 @@ func (s *Service) Update(ctx context.Context, actor Actor, id int64, input Updat
 		}
 		if input.PositionIDs != nil {
 			newPositionIDs = uniqueIDs(*input.PositionIDs)
-			if err := s.repo.ValidatePositions(ctx, actor.TenantID, newPositionIDs); err != nil {
+			if err := s.repo.ValidatePositions(ctx, newPositionIDs); err != nil {
 				return err
 			}
 		}
-		if err := s.repo.ReplaceRoles(ctx, actor.TenantID, id, newRoleIDs); err != nil {
+		if err := s.repo.ReplaceRoles(ctx, id, newRoleIDs); err != nil {
 			return err
 		}
-		if err := s.repo.ReplacePositions(ctx, actor.TenantID, id, newPositionIDs); err != nil {
+		if err := s.repo.ReplacePositions(ctx, id, newPositionIDs); err != nil {
 			return err
 		}
 		if rolesChanged {
-			if err := s.policy.EnqueueReload(ctx, actor.TenantID); err != nil {
+			if err := s.policy.EnqueueReload(ctx); err != nil {
 				return err
 			}
 		}
@@ -227,20 +226,20 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id int64, scope Scope
 	if id == actor.UserID {
 		return apperror.Invalid("you cannot delete your own account")
 	}
-	if _, err := s.repo.GetScoped(ctx, actor.TenantID, id, scope); err != nil {
+	if _, err := s.repo.GetScoped(ctx, id, scope); err != nil {
 		return err
 	}
 	if err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
 		if err := s.revokeSessions(ctx, id); err != nil {
 			return err
 		}
-		if err := s.repo.DeleteRelations(ctx, actor.TenantID, id); err != nil {
+		if err := s.repo.DeleteRelations(ctx, id); err != nil {
 			return err
 		}
-		if err := s.repo.Delete(ctx, actor.TenantID, id); err != nil {
+		if err := s.repo.Delete(ctx, id); err != nil {
 			return err
 		}
-		return s.policy.EnqueueReload(ctx, actor.TenantID)
+		return s.policy.EnqueueReload(ctx)
 	}); err != nil {
 		return database.DBError(err)
 	}
@@ -251,20 +250,20 @@ func (s *Service) AssignRoles(ctx context.Context, actor Actor, id int64, input 
 	if err := input.Normalize(); err != nil {
 		return err
 	}
-	if _, err := s.repo.GetScoped(ctx, actor.TenantID, id, scope); err != nil {
+	if _, err := s.repo.GetScoped(ctx, id, scope); err != nil {
 		return err
 	}
 	if err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		if err := s.repo.ValidateRoles(ctx, actor.TenantID, input.RoleIDs); err != nil {
+		if err := s.repo.ValidateRoles(ctx, input.RoleIDs); err != nil {
 			return err
 		}
 		if err := s.revokeSessions(ctx, id); err != nil {
 			return err
 		}
-		if err := s.repo.ReplaceRoles(ctx, actor.TenantID, id, uniqueIDs(input.RoleIDs)); err != nil {
+		if err := s.repo.ReplaceRoles(ctx, id, uniqueIDs(input.RoleIDs)); err != nil {
 			return err
 		}
-		return s.policy.EnqueueReload(ctx, actor.TenantID)
+		return s.policy.EnqueueReload(ctx)
 	}); err != nil {
 		return database.DBError(err)
 	}
@@ -278,11 +277,11 @@ func (s *Service) SetStatus(ctx context.Context, actor Actor, id int64, input St
 	if id == actor.UserID && input.Status == validate.StatusDisabled {
 		return apperror.Invalid("you cannot disable your own account")
 	}
-	if _, err := s.repo.GetScoped(ctx, actor.TenantID, id, scope); err != nil {
+	if _, err := s.repo.GetScoped(ctx, id, scope); err != nil {
 		return err
 	}
 	return database.DBError(s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		if err := s.repo.SetStatus(ctx, actor.TenantID, id, input.Status, actor.UserID); err != nil {
+		if err := s.repo.SetStatus(ctx, id, input.Status, actor.UserID); err != nil {
 			return err
 		}
 		if input.Status == validate.StatusDisabled {
@@ -296,7 +295,7 @@ func (s *Service) ResetPassword(ctx context.Context, actor Actor, id int64, inpu
 	if err := input.Normalize(); err != nil {
 		return err
 	}
-	if _, err := s.repo.GetScoped(ctx, actor.TenantID, id, scope); err != nil {
+	if _, err := s.repo.GetScoped(ctx, id, scope); err != nil {
 		return err
 	}
 	if err := s.passwords.ValidatePassword(input.Password, s.passwords.MinLength()); err != nil {
@@ -307,7 +306,7 @@ func (s *Service) ResetPassword(ctx context.Context, actor Actor, id int64, inpu
 		return err
 	}
 	return database.DBError(s.tx.WithinTx(ctx, func(ctx context.Context) error {
-		if err := s.repo.SetPassword(ctx, actor.TenantID, id, hash, s.clock(), actor.UserID); err != nil {
+		if err := s.repo.SetPassword(ctx, id, hash, s.clock(), actor.UserID); err != nil {
 			return err
 		}
 		return s.sessions.RevokeUserSessions(ctx, id, "password_reset")
@@ -315,14 +314,14 @@ func (s *Service) ResetPassword(ctx context.Context, actor Actor, id int64, inpu
 }
 
 func (s *Service) ResetMFA(ctx context.Context, actor Actor, id int64, scope ScopeFilter) error {
-	if _, err := s.repo.GetScoped(ctx, actor.TenantID, id, scope); err != nil {
+	if _, err := s.repo.GetScoped(ctx, id, scope); err != nil {
 		return err
 	}
 	return s.mfa.ResetMFA(ctx, id)
 }
 
 func (s *Service) RevokeSessions(ctx context.Context, actor Actor, id int64, scope ScopeFilter) error {
-	if _, err := s.repo.GetScoped(ctx, actor.TenantID, id, scope); err != nil {
+	if _, err := s.repo.GetScoped(ctx, id, scope); err != nil {
 		return err
 	}
 	return s.sessions.RevokeUserSessions(ctx, id, "administrator_revoked")

@@ -1,10 +1,13 @@
 package app
 
 import (
+	"context"
+	"database/sql"
 	"log/slog"
 	"os"
 
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
 	"keel/server/internal/modules/aiintegration"
@@ -35,4 +38,17 @@ func registerLLMs(router *gin.Engine, db *gorm.DB, skills aiintegration.Skills, 
 		routes = append(routes, aiintegration.RouteGroup{Method: api.Method, Path: api.Path, Group: api.GroupName, Label: api.Name})
 	}
 	skills.RegisterLLMs(router, routes, logger)
+}
+
+func registerPublicAI(router *gin.Engine, db *gorm.DB, logger *slog.Logger) aiintegration.Skills {
+	skills := aiintegration.NewSkills(skillsDirectory())
+	registerLLMs(router, db, skills, logger)
+	return skills
+}
+
+func registerAI(router *gin.Engine, protected *gin.RouterGroup, services aiintegration.ToolServices,
+	db *sql.DB, redisClient *redis.Client, origins []string, requireAuth gin.HandlerFunc,
+) {
+	services.Readiness = func(ctx context.Context) any { return readiness(ctx, db, redisClient) }
+	aiintegration.NewModule(services, origins).RegisterRoutes(router, protected, requireAuth)
 }

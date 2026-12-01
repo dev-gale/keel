@@ -20,14 +20,13 @@ import (
 )
 
 func TestP2OptionsIntegration(t *testing.T) {
-	f := setupX1(t, true)
-	tenantID := f.tenant.ID
+	f := setupX1(t)
 	t.Cleanup(func() {
-		if err := f.db.Exec("DELETE FROM sys_positions WHERE tenant_id = ?", tenantID).Error; err != nil {
+		if err := f.db.Exec("DELETE FROM sys_positions").Error; err != nil {
 			t.Error(err)
 		}
 	})
-	base := model.SoftAuditBase{AuditBase: model.AuditBase{TenantID: tenantID}}
+	base := model.SoftAuditBase{AuditBase: model.AuditBase{}}
 	insert := func(row any) {
 		t.Helper()
 		if err := f.db.Create(row).Error; err != nil {
@@ -51,11 +50,11 @@ func TestP2OptionsIntegration(t *testing.T) {
 	insert(&roles)
 	insert(&positions)
 	insert(&apis)
-	// The login is a regular tenant user so Casbin must authorize each route.
-	insert(&model.UserRole{TenantID: tenantID, UserID: f.user.ID, RoleID: roles[0].ID})
+	// The login is a regular user so Casbin must authorize each route.
+	insert(&model.UserRole{UserID: f.user.ID, RoleID: roles[0].ID})
 	menu := model.Menu{SoftAuditBase: base, Code: "p2_options", Name: "Options", Type: "menu", Status: "enabled"}
 	insert(&menu)
-	insert(&model.RoleMenu{TenantID: tenantID, RoleID: roles[0].ID, MenuID: menu.ID})
+	insert(&model.RoleMenu{RoleID: roles[0].ID, MenuID: menu.ID})
 
 	protected := f.router.Group("/api/v1", auth.RequireAuth(f.auth), f.authz.Middleware())
 	scope := datascope.NewResolver(f.db)
@@ -86,9 +85,11 @@ func TestP2OptionsIntegration(t *testing.T) {
 	for _, tc := range cases {
 		f.request(t, "GET", tc.path, "", "", nil, 401, apperror.CodeUnauthorized)
 		f.request(t, "GET", tc.path, token, "", nil, 403, apperror.CodeForbidden)
-		registered := model.API{SoftAuditBase: base, Method: "GET", Path: tc.path, Name: "Options", Status: "enabled"}
-		insert(&registered)
-		insert(&model.MenuAPI{TenantID: tenantID, MenuID: menu.ID, APIID: registered.ID})
+		var registered model.API
+		if err := f.db.Where("method = ? AND path = ?", http.MethodGet, tc.path).First(&registered).Error; err != nil {
+			t.Fatal(err)
+		}
+		insert(&model.MenuAPI{MenuID: menu.ID, APIID: registered.ID})
 	}
 	if err := f.authz.Reload(t.Context(), false); err != nil {
 		t.Fatal(err)

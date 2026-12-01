@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-: "${DATABASE_DSN:?Set DATABASE_DSN to a postgres:// connection string}"
+: "${BACKUP_DATABASE_DSN:?Set BACKUP_DATABASE_DSN to the new database owner URL (without migration options)}"
 PG_DUMP="${PG_DUMP:-pg_dump}"
 PG_RESTORE="${PG_RESTORE:-pg_restore}"
 umask 077
@@ -10,7 +10,7 @@ mkdir -p "$ROOT/backups"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 FILE="$ROOT/backups/postgres-$STAMP.dump"
 
-"$PG_DUMP" --format=custom --no-owner --no-privileges --file="$FILE" "$DATABASE_DSN"
+"$PG_DUMP" --format=custom --no-owner --no-privileges --file="$FILE" "$BACKUP_DATABASE_DSN"
 "$PG_RESTORE" --list "$FILE" >/dev/null
 
 if command -v sha256sum >/dev/null 2>&1; then
