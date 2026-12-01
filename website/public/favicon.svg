@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" role="img" aria-label="Keel 龙骨">
+  <title>Keel 龙骨</title>
+  <defs>
+    <linearGradient id="keel-g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1677ff"/>
+      <stop offset="100%" stop-color="#4096ff"/>
+    </linearGradient>
+  </defs>
+  <!-- 龙骨脊梁：一根粗竖梁，两端内收成船首尾 -->
+  <path d="M22 8 C22 8 20 20 20 32 C20 44 22 56 22 56"
+        fill="none" stroke="url(#keel-g)" stroke-width="7" stroke-linecap="round"/>
+  <!-- K 的上斜臂 -->
+  <path d="M22 32 L44 12"
+        fill="none" stroke="url(#keel-g)" stroke-width="7" stroke-linecap="round"/>
+  <!-- K 的下斜臂 -->
+  <path d="M22 32 L44 52"
+        fill="none" stroke="url(#keel-g)" stroke-width="7" stroke-linecap="round"/>
+  <!-- 横向肋条：只在脊梁左侧，象征船体肋骨（不与 K 混读） -->
+  <g stroke="url(#keel-g)" stroke-width="3" stroke-linecap="round" opacity=".45">
+    <path d="M10 18 H17"/>
+    <path d="M8 32 H17"/>
+    <path d="M10 46 H17"/>
+  </g>
+</svg>

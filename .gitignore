@@ -20,3 +20,8 @@ frontend/node_modules
 frontend/package-lock.json.tmp
 tmp/agents/
 plugins/*/server/node_modules/
+
+# website (Astro)
+website/node_modules/
+website/dist/
+website/.astro/

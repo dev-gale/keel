@@ -74,9 +74,14 @@ export default function Footer() {
           </a>
         </span>
         <Divider orientation="vertical" className={styles.divider} />
-        <a className={styles.link} href="https://gitee.com/" target="_blank" rel="noopener noreferrer">
+        <a
+          className={styles.link}
+          href="https://github.com/dev-gale/keel"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           <GithubOutlined style={{ marginRight: 4 }} />
-          Gitee
+          GitHub
         </a>
       </div>
     </div>

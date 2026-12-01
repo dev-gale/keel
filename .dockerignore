@@ -11,3 +11,5 @@ backups
 frontend-legacy
 frontend/.umi
 frontend/.umi-production
+
+website/

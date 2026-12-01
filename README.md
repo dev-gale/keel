@@ -2,6 +2,8 @@
 
 > 开箱即用的企业级中后台管理系统 —— 对人和 AI 都友好的控制平面。
 
+[官网](https://dev-gale.github.io/keel/) · [框架指南](https://dev-gale.github.io/keel/guide/introduction/) · [界面预览](https://dev-gale.github.io/keel/preview/) · [更新日志](CHANGELOG.md)
+
 Keel（龙骨）是一套完整的开源中后台框架：Go + PostgreSQL 的后端、Ant Design Pro 的前端，内置 RBAC 权限、统一审计、应用层加密，并原生支持 MCP / Agent Skills / llms.txt 三件套——AI Agent 可以像人一样登录、查数据、做巡检。
 
 ## 特性
@@ -78,6 +80,14 @@ docs/              设计文档（部署注意事项 / AI 集成 / 延迟基线�
 ```
 
 ## 文档
+
+**完整文档在官网**：<https://dev-gale.github.io/keel/>
+
+- [框架指南](https://dev-gale.github.io/keel/guide/introduction/)：架构设计与技术决策
+- [参考文档](https://dev-gale.github.io/keel/docs/configuration/)：配置、API、迁移、MCP 等
+- [界面预览](https://dev-gale.github.io/keel/preview/)：界面截图与本地启动
+
+仓库内文档：
 
 - [项目仓库](https://github.com/dev-gale/keel)
 - [更新日志](CHANGELOG.md)：各版本变更与升级注意
