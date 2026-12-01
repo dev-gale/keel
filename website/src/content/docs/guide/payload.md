@@ -136,8 +136,18 @@ api.Use(payloadTransport.Middleware((cfg.Storage.MaxUploadMB + 1) << 20))
 X-Payload: v1.<key_id>.<seq>.<tag>
 ```
 
-- **3 段**（POST/PUT/PATCH）：body 是密文，`Content-Type: application/octet-stream`
-- **4 段**（GET/DELETE，无 body）：第 4 段是空体证明 tag
+- **3 段**（带 body）：密文放在请求体里，`Content-Type: application/octet-stream`
+- **4 段**（无 body）：第 4 段是空体证明 tag，`ContentLength` 必须为 0
+
+区分标准是"有没有 body"而不是 HTTP 方法：GET 通常无 body，POST 通常有 body，
+但协议本身不按方法判定。前端就是这么实现的：
+
+```ts
+// frontend/src/services/request.ts
+const marker = `${VERSION}.${key.id}.${sequence}`;
+const hasBody = options.body !== undefined;
+headers.set(PAYLOAD_HEADER, hasBody ? marker : `${marker}.${encodeWire(encrypted)}`);
+```
 
 body 的原文结构是 `Content-Type + "\n" + 原始字节`。
 这样 `Content-Type` 也被 GCM 保护，无法被中间人从 `application/json` 改成
@@ -149,7 +159,18 @@ aad := strings.Join([]string{protocol, "request", parts[1], r.Method, r.URL.Requ
 	r.Header.Get("Authorization"), r.Header.Get("Idempotency-Key")}, "\n")
 ```
 
-AAD 绑定了五个字段。改任何一个都会解密失败——所以 URL 里的 `:id` 也不能被替换。
+AAD 绑定七个字段：协议标识、方向、`key_id`、method、完整 request URI、
+`Authorization`、`Idempotency-Key`。改任何一个都会解密失败——所以 URL 里的 `:id` 也不能被替换。
+
+响应方向的 AAD 在同一串之后追加方向与状态码：
+
+```go
+// middleware.go
+responseAAD := []byte(aad + "\nresponse\n" + strconv.Itoa(status))
+```
+
+**状态码也被加密保护**。中间人无法把 403 改成 200，否则客户端解密失败。
+这也是为什么响应体必须整体缓冲（`bufferedWriter`）——必须知道最终状态码才能封包。
 
 nonce 是 12 字节，后 4 字节写 sequence：
 
@@ -269,11 +290,23 @@ type Transport struct {
 `keys` 是进程内 map。客户端在实例 A 上握手拿到的 `key_id`，只有在实例 A 上才存在对应通道。
 请求被负载均衡打到实例 B，`lookup` 返回 `nil`，直接 428。
 
-因此 LB 必须按 **`key_id`（或客户端会话）粘住同一实例**。具体做法：
+因此 LB 必须按 **`key_id`（或客户端会话）粘住同一实例**。Nginx 需要先提取 key 段再哈希：
 
-- **Nginx**：`hash $http_x_payload consistent;` 或 `ip_hash`
-- **云 LB**：基于 `X-Payload` 头或 Cookie 的会话亲和
-- **Kubernetes**：`sessionAffinity: ClientIP`
+```nginx
+map $http_x_payload $keel_payload_key {
+    default             "";
+    "~^v1\.(?<k>[^.]+)" $k;
+}
+
+upstream keel_backend {
+    hash $keel_payload_key consistent;
+    server 10.0.0.1:8080;
+    server 10.0.0.2:8080;
+}
+```
+
+不能直接写 `hash $http_x_payload consistent`：`X-Payload` 的值是 `v1.<key_id>.<seq>`，
+`seq` 每个请求都不同，对整个字符串哈希会让同一通道的请求分散到不同实例。
 
 握手后 5 分钟内不可漂移。如果你的 LB 无法做这种亲和，有两条路：
 
@@ -284,26 +317,20 @@ type Transport struct {
 
 ## 调试方法
 
-**最快的办法：用前端 devtools。**
+**先看前端的实现。** 前端每次请求都走同一条加解密路径：
 
-打开浏览器开发者工具，在 Network 面板里能看到 `payload-key` 握手请求。
-但业务请求的 body 是密文，无法直接读。在 Console 里执行：
-
-```js
-// 页面已登录后，读取当前加密通道
-window.__keelPayloadDebug?.channel
+```ts
+// frontend/src/services/request.ts
+const response = await send(url, { ...options, method, headers, body: hasBody ? encrypted : undefined });
 ```
 
-如果你的部署没有暴露调试钩子，就改用下面两种方式。
+在浏览器 DevTools 里你能看到 `X-Payload` 头与握手请求，
+但请求体和响应体是密文，无法直接读。要看清文有两种做法。
 
-**方式一：临时豁免（仅本地）**
-
-在本地开发环境，最省事的做法是在 `exempt` 里加一条你的调试路由。**不要提交这个改动。**
-
-**方式二：用测试客户端**
+**方式一：用实现了握手的最小客户端。**
 
 `server/internal/platform/payload/middleware_test.go` 里有完整的握手 + 加解密实现，
-可以直接照着写一个 Go 或 Node 的小客户端。核心步骤：
+可以照着写一个 Go 或 Node 的小客户端。核心步骤：
 
 ```text
 1. ecdh.GenerateKey(ecdh.P256())
@@ -319,7 +346,28 @@ window.__keelPayloadDebug?.channel
    Content-Type: application/octet-stream
 ```
 
-响应解密时 AAD 追加 `status`，且响应 body 是 `Content-Type + "\n" + 原文`。
+响应解密时 AAD 追加 `"\nresponse\n" + status`，且响应 body 的原文也是
+`Content-Type + "\n" + JSON`（前端解密后会从这段前缀里还原 `Content-Type`）。
+
+**方式二：直接跑 Go 测试。**
+
+`server/internal/platform/payload/middleware_test.go` 里有可运行的参考实现，四个用例覆盖主要路径：
+
+| 测试 | 覆盖内容 |
+| --- | --- |
+| `TestEncryptedRoundTrip` | 握手 + 加解密往返 |
+| `TestEncryptedRejectionAndReplay` | 格式拒绝与 sequence 重放 |
+| `TestExemptRoutesAndMultipart` | 豁免路由与 multipart 上传 |
+| `TestPanicResponseStaysEncrypted` | panic 响应仍以密文返回 |
+
+```bash
+cd server && go test ./internal/platform/payload/ -run TestEncrypted -v
+```
+
+照着第一个用例的客户端代码写你的调试工具，比从零实现可靠得多。
+
+不要在本地为了调试去改 `exempt` 列表——那是个容易误提交的改动，
+而且会让你的调试结果与生产路径不一致。
 
 **常见状态码**
 

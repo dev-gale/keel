@@ -1,23 +1,23 @@
 ---
 title: 部署与运维
-description: 环境变量、Docker Compose、nginx 反向代理、payload 粘性路由要求与运维端点配置。
+description: 环境变量必填项、Compose 与源码部署、nginx 反代要点、payload 粘性路由、生产强制校验与备份恢复。
 ---
 
 ## 环境变量
 
-配置文件中的敏感字段默认全部留空，必须由环境变量注入。配置加载顺序是
-「YAML 默认值 → 环境变量覆盖 → `Validate()` 校验」，任何一步失败都会让进程退出。
+配置来自 YAML 加环境变量覆盖，顺序是「YAML → 环境变量 → `Validate()`」。敏感字段在 `configs/` 中一律为空占位，由部署环境注入；缺失或非法时进程直接退出。
 
-### 必填项
-
-| 变量 | 约束 | 失败信息 |
+| 变量 | 要求 | 作用 |
 | --- | --- | --- |
-| `AUTH_HASH_SECRET` | ≥ 32 字符 | `auth.hash_secret must contain at least 32 characters` |
-| `DATABASE_DSN` | 非空 | `database.dsn is required` |
-| `REDIS_ADDR` | 非空 | `redis.addr is required` |
-| `ADMIN_PASSWORD` | ≥ 12 位 | `admin.password is required to initialize the admin account` |
-| `MFA_ENCRYPTION_KEY` | ≥ 32 字符，`MFA_ENABLED=true` 时 | `auth.mfa.encryption_key must contain at least 32 characters` |
-| `RUNTIME_DATABASE_DSN` | `APP_ENV=production` 且启用租户时 | `database.runtime_dsn is required for multi-tenant production` |
+| `AUTH_HASH_SECRET` | ≥ 32 字符 | 令牌与口令哈希的密钥 |
+| `MFA_ENCRYPTION_KEY` | ≥ 32 字符 | MFA 种子加密 |
+| `ADMIN_PASSWORD` | ≥ 12 位且满足复杂度 | 首次初始化管理员 |
+| `DATABASE_DSN` | 非空 | 迁移与种子用的连接串 |
+| `RUNTIME_DATABASE_DSN` | 多租户生产必填 | 运行时角色，受 RLS 约束 |
+| `REDIS_ADDR` | 非空 | 会话与缓存 |
+| `OPS_AUTH_TOKEN` | ≥ 16 字符 | `/metrics`、pprof 的 Bearer 鉴权 |
+| `METRICS_ADDR` | `host:port` | 指标监听，默认 `127.0.0.1:19090` |
+| `PPROF_ADDR` | `host:port` | 设值即启用 pprof |
 
 生成随机串：
 
@@ -26,51 +26,24 @@ openssl rand -hex 32    # AUTH_HASH_SECRET / MFA_ENCRYPTION_KEY
 openssl rand -hex 24    # OPS_AUTH_TOKEN
 ```
 
-### 常用可选项
-
-| 变量 | 默认 | 说明 |
-| --- | --- | --- |
-| `HTTP_ADDR` | `:8080` | 业务端口 |
-| `TRUSTED_PROXIES` | 空 | 逗号分隔的 CIDR，决定 `ClientIP()` 是否信任 `X-Forwarded-For` |
-| `CORS_ALLOWED_ORIGINS` | 本地配置的两个 origin | 逗号分隔 |
-| `AUTH_COOKIE_SECURE` | `false` | 生产强制 `true` |
-| `AUTH_COOKIE_SAME_SITE` | `lax` | 跨站前端需 `none` + Secure |
-| `METRICS_ENABLED` / `METRICS_ADDR` | `true` / `127.0.0.1:19090` | Prometheus 指标 |
-| `PPROF_ADDR` | 空 | 设值即启用 pprof |
-| `OPS_AUTH_TOKEN` | 空 | 运维端点 Bearer 鉴权 |
-| `OTEL_ENABLED` / `OTEL_EXPORTER_OTLP_ENDPOINT` | `false` / 空 | 追踪导出 |
-| `SCANNER_ENABLED` / `SCANNER_ENGINE` | `true` / `noop` | 文件扫描 |
-
-### 生产环境额外强制
-
-`app.env: production` 时 `Validate()` 会额外拒绝以下配置：
-
-| 检查 | 原因 |
-| --- | --- |
-| `auth.hash_secret` 含 `local-only` 或 `CHANGE` | 示例值不能上线 |
-| `auth.cookie_secure` 为 `false` | Refresh Cookie 必须只在 HTTPS 传输 |
-| `admin.password` 为空 | 首次初始化需要 |
-| `scanning.enabled=false` 或 `engine != clamav` | 生产必须扫描上传文件 |
-| `mfa.encryption_key` 含 `CHANGE` 或 `local-`，或 `mfa.require_super=false` | 超管必须强制 MFA |
-| OIDC 的 `frontend_url` / `redirect_url` 非 `https://` | 回调必须走 HTTPS |
-| `cors_allowed_origins` 含 `*` | 禁止通配符 CORS |
+`RUNTIME_DATABASE_DSN` 对应的角色必须 `NOSUPERUSER NOBYPASSRLS`。能绕过 RLS 的运行角色会让多租户隔离整体失效。
 
 ## Docker Compose
 
-仓库自带 `compose.yaml`，用 profile 分层：
-
 ```bash
-cp .env.example .env    # 填写必填项
-docker compose --env-file .env up -d                  # 仅 postgres + redis
-docker compose --env-file .env --profile full up -d    # + server + web + clamav
+cp .env.example .env      # 填写上面的必填项
+openssl rand -hex 24      # 生成 POSTGRES_PASSWORD / RUNTIME_DB_PASSWORD / GRAFANA_ADMIN_PASSWORD
+
+docker compose --env-file .env up -d                     # postgres + redis
+docker compose --env-file .env --profile full up -d      # + server + web + clamav
 docker compose --env-file .env --profile observability up -d
 ```
 
-| 服务 | 端口映射 | profile |
+| 服务 | 端口 | profile |
 | --- | --- | --- |
 | `postgres` | `5432:5432` | 默认 |
 | `redis` | `6379:6379` | 默认 |
-| `server` | 不映射（仅容器网络 8080） | `full` |
+| `server` | 仅容器网络 `8080` | `full` |
 | `web` | `8081:80` | `full` |
 | `clamav` | — | `full` |
 | `otel-collector` | `4317` / `4318` | `observability` |
@@ -78,122 +51,68 @@ docker compose --env-file .env --profile observability up -d
 | `prometheus` | `9091:9090` | `observability` |
 | `grafana` | `3000:3000` | `observability` |
 
-`full` profile 的关键配置：
+`server` 不映射宿主端口，外部只能经 `web` 容器里的 nginx 访问。因此 Compose 场景下前端与 API 同源，CORS 配置只对本地直连 8080 有用。
 
-```yaml
-server:
-  environment:
-    DATABASE_DSN: postgres://admin:${POSTGRES_PASSWORD}@postgres:5432/keel?sslmode=disable
-    RUNTIME_DATABASE_DSN: postgres://keel_runtime:${RUNTIME_DB_PASSWORD}@postgres:5432/keel?sslmode=disable
-    CORS_ALLOWED_ORIGINS: http://localhost:8081,http://127.0.0.1:8081
-    TRUSTED_PROXIES: 172.16.0.0/12
-    PPROF_ADDR: ""
-```
-
-注意 `server` 不映射端口——外部只能通过 `web` 容器的 nginx 访问，
-`/api/` 由 nginx 反代到 `server:8080`。同源部署因此不需要 CORS，
-`CORS_ALLOWED_ORIGINS` 只对本地直连 8080 的场景有用。
-
-`deploy/postgres-init.sh` 在 PostgreSQL 容器首次初始化时创建运行角色：
-
-```sql
-CREATE ROLE keel_runtime LOGIN PASSWORD '...' NOSUPERUSER NOBYPASSRLS;
-GRANT USAGE ON SCHEMA public TO keel_runtime;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO keel_runtime;
-```
-
-`NOBYPASSRLS` 是必须的。如果运行角色能绕过 RLS，多租户隔离完全失效。
+浏览器打开 <http://localhost:8081>，用 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 登录。
 
 ## 源码部署
 
 ```bash
-cd server && go build -o /usr/local/bin/keel-api ./cmd/api
-keel-api -config /etc/keel/server.yaml
+cd server && go build -trimpath -o /usr/local/bin/keel-api ./cmd/api
+/usr/local/bin/keel-api -config /etc/keel/server.yaml
 ```
 
-systemd 单元示例：
+启动时会自动执行版本化迁移并跑引导种子（超管、组织、职位、字典、定时任务），然后才开始监听。
 
-```ini
-[Unit]
-Description=Keel API
-After=network.target postgresql.service redis.service
+systemd 单元要点：`EnvironmentFile` 指向存放上述变量的文件，`ExecStart` 带 `-config`；`TimeoutStopSec` 要大于 `app.shutdown_timeout`（生产示例 15s），否则优雅关闭会被 SIGKILL 截断。
 
-[Service]
-Type=simple
-User=keel
-EnvironmentFile=/etc/keel/keel.env
-ExecStart=/usr/local/bin/keel-api -config /etc/keel/server.yaml
-Restart=on-failure
-RestartSec=5
-TimeoutStopSec=20
+## nginx 反向代理要点
 
-[Install]
-WantedBy=multi-user.target
-```
+`deploy/nginx.conf` 目前只反代 `/api/` 与 `/health/live`，其余请求走 SPA fallback。**它缺少 `/llms.txt` 与 `/mcp` 的转发**——不补这两条，外部 Agent 请求 `llms.txt` 会拿到 `index.html`，`POST /mcp` 返回 405。
 
-`TimeoutStopSec` 要大于 `app.shutdown_timeout`（默认 10s，生产示例 15s），
-否则 systemd 会在优雅关闭完成前 SIGKILL。启动顺序是：HTTP 停止接收新请求 →
-metrics/pprof 关闭 → 业务服务关闭 → 任务调度器停止。
-
-## nginx 反向代理
-
-`deploy/nginx.conf` 是前端容器的配置，只反代 `/api/` 与 `/health/live`。
-若要让 AI 三件套通过同源访问，需要补齐 `/llms.txt` 与 `/mcp`：
+补齐后的关键片段：
 
 ```nginx
-upstream keel_backend {
-    # payload 通道存在单实例内存，必须按 key 粘住同一实例
-    hash $http_x_payload consistent;
-    server keel-1.internal:8080;
-    server keel-2.internal:8080;
+location /api/ {
+    proxy_pass http://server:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 120s;
+    client_max_body_size 25m;
 }
 
-server {
-    listen 443 ssl;
-    server_name <your-host>;
+location = /llms.txt {
+    proxy_pass http://server:8080/llms.txt;
+}
 
-    # 前端 SPA
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
+location = /mcp {
+    proxy_pass http://server:8080/mcp;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Authorization $http_authorization;
+    proxy_read_timeout 120s;
+}
 
-    location /api/ {
-        proxy_pass http://keel_backend;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 120s;
-        client_max_body_size 25m;
-    }
+location = /health/ready {
+    proxy_pass http://server:8080/health/ready;
+}
 
-    location = /llms.txt {
-        proxy_pass http://keel_backend/llms.txt;
-    }
-
-    location = /mcp {
-        proxy_pass http://keel_backend/mcp;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header Authorization $http_authorization;
-        proxy_read_timeout 120s;
-    }
-
-    location /health/ {
-        proxy_pass http://keel_backend;
-    }
+location / {
+    try_files $uri $uri/ /index.html;
 }
 ```
 
-`X-Forwarded-For` 必须配 `app.trusted_proxies` 才能被 `c.ClientIP()` 采纳，
-否则审计日志里的 IP 是 nginx 的内网地址。
+两个容易踩的点：`X-Forwarded-For` 要生效必须把代理地址写进 `app.trusted_proxies`，否则 `ClientIP()` 拿到的是 nginx 的内网地址，审计里的 IP 全是代理 IP；`/mcp` 的 `Authorization` 头要显式透传，不要被上游的 rewrite 吃掉。
 
-## 粘性路由：多实例部署的硬约束
+## 粘性路由：多实例的硬约束
 
-payload 加密的密钥存在**发起握手的那个实例的内存**里：
+payload v1 的会话密钥存在**发起握手的那个实例的内存**里：
 
 ```go
+// server/internal/platform/payload/keys.go
 type Transport struct {
 	logger *slog.Logger
 	mu     sync.Mutex
@@ -201,152 +120,96 @@ type Transport struct {
 }
 ```
 
-客户端在实例 A 上握手，拿到 `key_id`。后续请求若落到实例 B，`lookup` 返回 `nil`，
-直接 `428 Precondition Required`。
+客户端在实例 A 握手拿到 `key_id`（16 字节盐，同时是 HKDF salt），后续 `X-Payload: v1.<key_id>.<seq>` 若落到实例 B，`lookup` 返回 `nil`，直接 `428 Precondition Required`。通道 TTL 5 分钟，单通道上限 256 个 sequence。
 
-必须满足三条：
+三条必须满足：
 
-1. **LB 按 `X-Payload` 头的 `key_id` 段或客户端会话做亲和**
-2. **握手后 5 分钟内不可漂移**（`keyTTL` 就是 5 分钟）
-3. **扩容/缩容会让已建立的通道失效**——滚动发布期间客户端会收到 428 并自动重新握手，
-   前端已处理（`frontend/src/services/request.ts`），但会造成短暂的错误率上升
+1. **LB 按 `key_id` 段或客户端会话做亲和**
+2. **握手后 5 分钟内不可漂移**（TTL 就是 5 分钟，前端在 `ttl-15s` 处主动换新）
+3. **扩容或滚动发布会让已建立的通道失效**——前端会收到 428 并自动重新握手，但错误率会短暂上升
 
-Nginx 的 `hash $http_x_payload consistent`：
-`X-Payload` 的值是 `v1.<key_id>.<seq>`，同一通道的 `seq` 每次不同，
-但 nginx 的 `hash` 是对整个字符串取哈希——这会导致同一 key 的不同请求落到不同实例。
-
-因此正确做法是**按 cookie 或按用户做亲和**：
-
-```nginx
-upstream keel_backend {
-    hash $cookie_keel_refresh consistent;
-    server keel-1.internal:8080;
-    server keel-2.internal:8080;
-}
-```
-
-用 Refresh Cookie 做哈希键是可行的：`Path=/api/v1/auth` 限制的是浏览器发送范围，
-nginx 仍能读到 Cookie 头。同一个浏览器的刷新令牌稳定，因此粘性稳定。
-
-更稳妥的做法是在 nginx 里用 `map` 提取 `X-Payload` 的 key 段：
+按 `X-Payload` 整个头做哈希不行：同一通道每次 `seq` 都不同，会被打散到不同实例。要先用 `map` 抽出 key 段：
 
 ```nginx
 map $http_x_payload $keel_payload_key {
-    default            "";
+    default             "";
     "~^v1\.(?<k>[^.]+)" $k;
 }
 
 upstream keel_backend {
     hash $keel_payload_key consistent;
-    server keel-1.internal:8080;
-    server keel-2.internal:8080;
+    server 10.0.0.1:8080;
+    server 10.0.0.2:8080;
 }
 ```
 
-**如果做不到粘性路由，就部署单实例。** 中后台系统的并发规模通常单实例足够，
-把复杂度花在别处更划算。
+按 Refresh Cookie（`$cookie_keel_refresh`）做哈希键也可行：同一浏览器的刷新令牌稳定，粘性因此稳定。若 LB 无法解析 `X-Payload`，可先用 `map` 把第二段映射成独立头（如 `X-Payload-Key-Id`）再对该头做哈希。
 
-## 运维端点
+**做不到粘性路由就部署单实例。** 中后台系统的并发规模通常单实例够用，把复杂度花在别处更划算。
 
-| 端点 | 监听 | 鉴权 |
-| --- | --- | --- |
-| `/health/live` | 业务端口 | 无 |
-| `/health/ready` | 业务端口 | 无 |
-| `/metrics` | `METRICS_ADDR` | 见下 |
-| `/debug/pprof/*` | `PPROF_ADDR` | 见下 |
+## 生产环境强制校验
 
-`/metrics` 与 pprof 由独立 ops server 承载，鉴权规则写在 `app/ops.go`：
+`app.env: production` 时 `Validate()` 会拒绝以下配置：
 
-```go
-func opsAuthorized(r *http.Request, token string) bool {
-	if token == "" {
-		return isLoopbackRemote(r)
-	}
-	provided := bearerCredential(r.Header.Get("Authorization"))
-	if provided == "" {
-		return false
-	}
-	providedSum := sha256.Sum256([]byte(provided))
-	tokenSum := sha256.Sum256([]byte(token))
-	return subtle.ConstantTimeCompare(providedSum[:], tokenSum[:]) == 1
-}
-```
+| 检查 | 原因 |
+| --- | --- |
+| `hash_secret` 含示例值（`local-only` / `CHANGE`） | 示例值不能上线 |
+| `cookie_secure=false` | Refresh Cookie 必须只在 HTTPS 传输 |
+| `admin.password` 为空 | 首次初始化需要 |
+| `scanning.enabled=false` 或 `engine != clamav` | 生产必须扫描上传文件 |
+| `mfa.require_super=false` | `auth.mfa.require_super must be true in production` |
+| OIDC 回调非 `https://` | 回调必须走 HTTPS |
+| `cors_allowed_origins` 含 `*` | 禁止通配符 |
+| pprof 启用但未放行 | `pprof must stay disabled in production; set observability.pprof_allow_in_prod=true to override` |
 
-- 配置了 `OPS_AUTH_TOKEN`（≥ 16 字符）→ 必须带 `Authorization: Bearer <token>`，
-  用 SHA-256 后常量时间比较
-- 未配置 → **只放行回环来源**
+运维端点另有一层启动期校验（`validateOpsEndpoints`）：监听非回环地址却没配 `ops.auth_token` 会直接启动失败；`ops.auth_token` 短于 16 字符同样失败。Compose 的 `full` profile 把 `PPROF_ADDR` 设为空串，等于完全不监听。
 
-启动期校验（`validateOpsEndpoints`）把不安全配置挡在门外：
+## 运维端点鉴权
 
-- 监听非回环地址但没配 `OPS_AUTH_TOKEN` → 启动失败
-- `app.env=production` 且 `pprof_enabled=true` 但没设 `pprof_allow_in_prod=true` → 启动失败
+`/metrics` 与 `/debug/pprof/*` 由独立 ops server 承载，规则写在 `app/ops.go`：
 
-抓取指标：
+- 配了 `OPS_AUTH_TOKEN` → 必须带 `Authorization: Bearer <token>`，SHA-256 后常量时间比较
+- 没配 → **只放行回环来源**
 
 ```bash
 curl -H "Authorization: Bearer $OPS_AUTH_TOKEN" http://127.0.0.1:19090/metrics
+curl -H "Authorization: Bearer $OPS_AUTH_TOKEN" 'http://127.0.0.1:6060/debug/pprof/goroutine?debug=1'
 ```
 
-Prometheus 抓取配置（`deploy/prometheus.yml`）：
+跨容器抓取（Prometheus 抓 `server:9090`）意味着监听必须绑 `0.0.0.0`，因此**必须**同时配置 token，否则启动失败。这是刻意的约束：不允许出现"为了抓指标而裸奔"的部署。
 
-```yaml
-scrape_configs:
-  - job_name: keel-server
-    metrics_path: /metrics
-    static_configs:
-      - targets: ["server:9090"]
-```
+## 备份与恢复
 
-容器内 `server` 的 metrics 监听在 9090（`server.prod.example.yaml` 里
-`metrics_addr: ":9090"`），与本地默认的 `127.0.0.1:19090` 不同。
-跨容器抓取需要绑 `0.0.0.0`，因此**必须**同时配置 `ops.auth_token`。
-
-## 迁移与升级
-
-迁移在启动时自动执行（`database.Migrate` → `m.Up()`），也可以独立运行：
+三个脚本覆盖「备份 → 验证 → 恢复」：
 
 ```bash
-cd server && go run ./cmd/migrate -config configs/server.prod.example.yaml
-```
-
-升级流程：
-
-```bash
-# 1. 备份（必须先做）
+export DATABASE_DSN='postgres://<user>:<pass>@<host>:5432/keel?sslmode=require'
 ./scripts/backup-postgres.sh
-
-# 2. 验证备份可恢复
-./scripts/verify-restore.sh backups/postgres-<timestamp>.dump
-
-# 3. 停服务、换二进制、启动
-systemctl stop keel-api
-install -m 0755 keel-api-new /usr/local/bin/keel-api
-systemctl start keel-api
+# 产出 backups/postgres-<timestamp>.dump + .sha256 + .meta.json
 ```
 
-`verify-restore.sh` 会把 dump 恢复到临时库并跑一致性检查。
-没验证过的备份不算备份——迁移失败时 `schema_migrations` 会留下 dirty 标记，
-必须人工介入，此时你唯一的退路就是这份备份。
+```bash
+export VERIFY_ADMIN_DSN='postgres://<user>:<pass>@<host>:5432/postgres?sslmode=require'
+./scripts/verify-restore.sh backups/postgres-<timestamp>.dump
+```
 
-**存在破坏性变更时，后端与前端必须同窗口发布。** 例如 `000014` 把
-`GET /api/v1/operation-logs|login-logs|request-logs` 收敛为 `GET /api/v1/logs`：
-先发前端会出现旧页面打已删除端点，先发后端会出现旧菜单 404。
+`verify-restore` 把 dump 恢复到临时库，校验 SHA-256、`schema_migrations` 是否 dirty、迁移版本与关键表行数，最后清理临时库。**没验证过的备份不算备份。**
 
-## 回滚
+```bash
+export RESTORE_DATABASE_DSN='postgres://<user>:<pass>@<host>:5432/keel?sslmode=require'
+./scripts/restore-postgres.sh backups/postgres-<timestamp>.dump
+# 交互式确认，必须输入 RESTORE 才会执行
+```
 
-| 迁移 | down 语义 |
-| --- | --- |
-| 000001–000011 | 完整可逆（删表/删列/删策略） |
-| 000012 | **no-op**（`SELECT 1`）：回填行与后续显式保存无法区分 |
-| 000013 | 对称可逆（改回 `GET /files/:id/download`） |
-| 000014 | **尽力而为**：重建三张旧表并回填，ID 重生成、独有字段取默认值 |
-| 000015 | 菜单/API 种子，down 删除新增行与关联 |
+`restore` 用 `pg_restore --clean --if-exists`，会覆盖同名对象，只对确认过的目标库执行。数据库备份只含文件元数据，`sys_files` 指向的实际对象要按存储后端单独备份（本地卷时是 `/var/lib/keel/uploads`）。
 
-000014 之后回滚到 000013 会丢失日志表的原始 ID 与部分独有字段。
-如果日志数据重要，回滚前先导出 `sys_logs`。
+升级顺序固定：备份 → 验证备份 → 停服务 → 换二进制 → 启动。迁移失败会留下 `dirty` 标记，后续启动被拒绝，此时唯一的退路就是这份已验证的备份。
+
+有破坏性变更时后端与前端必须同窗口发布。例如 `000014` 把三个日志端点收敛为 `GET /api/v1/logs`：先发前端会让旧页面打已删除的接口，先发后端会让旧菜单 404。
 
 ## 相关页面
 
-- 环境变量与启动的完整对应：[快速开始](/keel/guide/getting-started/)
+- 环境变量全量与校验规则：[配置项参考](/keel/docs/configuration/)
 - 粘性路由的技术原因：[应用层加密](/keel/guide/payload/)
 - 指标、追踪与延迟基线：[可观测性](/keel/guide/observability/)
+- 迁移清单与回滚语义：[数据库迁移](/keel/docs/migrations/)

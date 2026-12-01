@@ -219,14 +219,41 @@ for i, value := range cached {
 
 三个版本号语义不同：
 
-| key | 递增时机 | 效果 |
+| key | 递增来源 | 效果 |
 | --- | --- | --- |
-| `sv:user:<id>` | 改密、重置 MFA、管理员强制下线 | 该用户所有会话失效 |
-| `sv:tenant:<id>` | 租户禁用、租户级安全操作 | 该租户所有会话失效 |
-| `sv:session:<id>` | 主动登出、会话被撤销 | 单个会话失效 |
+| `sv:user:<id>` | 撤销该用户会话（改密、管理员强制下线、`RevokeUserSessions`） | 该用户所有会话失效 |
+| `sv:tenant:<id>` | 撤销该租户全部会话（租户禁用、批量下线） | 该租户所有会话失效 |
+| `sv:session:<id>` | 登出、会话被撤销 | 单个会话失效 |
+
+用户级的递增就发生在 `RevokeUsersSessions` 里——撤销会话与 bump 版本号在同一个事务：
+
+```go
+// server/internal/platform/auth/session/revoke.go
+if err := tx.Unscoped().Model(&model.User{}).Where("id IN ?", ids).
+	UpdateColumn("security_version", gorm.Expr("security_version + 1")).Error; err != nil {
+	return err
+}
+revoked, err := revokeBatch(tx, "user_id = ANY(CAST(? AS text)::bigint[])", reason, time.Now(), int64Array(ids))
+```
+
+两件事同事务的意义：如果只删 Redis key 而不递增版本号，
+一个已经被读取但尚未返回的 in-flight 请求仍会带着旧 Token 通过校验。
+版本号是最后一道闸门，且它在数据库里提交，不依赖 Redis 的删除是否成功。
 
 缓存未命中时回落到数据库读一次，并缓存 60 秒（`securityCacheTTL`）；
-数据库里查不到行（用户被删、租户被删）同样判定为会话失效。
+数据库里查不到行（用户被禁用或删除、租户被禁用或过期）同样判定为会话失效：
+
+```go
+// server/internal/platform/auth/session/cache.go
+err := db.Select("security_version").Where("id = ? AND status = 'enabled'", info.UserID).First(&user).Error
+...
+err := db.Select("security_version").Where(
+	"id = ? AND status = 'enabled' AND (expires_at IS NULL OR expires_at > now())", info.TenantID,
+).First(&tenant).Error
+```
+
+注意查询条件里带 `status = 'enabled'`：账号被禁用的瞬间，版本号还没变，
+但查询查不到行，同样返回 `ErrSessionRevoked`。这省掉了一次显式的 `UpdateColumn`。
 Redis 里有值就完全不查库——这是热路径，不能每次都打 PostgreSQL。
 
 这解决了 JWT 最麻烦的问题：改密码之后旧 Token 还能用多久。答案是"下一次请求"。
