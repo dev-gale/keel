@@ -139,3 +139,22 @@ cd /tmp/keel-export && go build ./server/... && cd frontend && npm ci && npm run
 | 后端迁移 | 000001–000015（`000015` 导航种子迁移已上线） |
 | 发布仓 | `~/code/keel-publish`（脱敏内容 + 连续历史，`main`/`develop` 受保护） |
 | 待补 | `.github/`（workflow 需 `workflow` scope；Issue/PR 模板可直接加） |
+
+## 6. 官网（website/）
+
+`website/` 是独立的 Astro 7.4 + Starlight 0.43 项目，与 `frontend/`（Umi 应用）完全隔离：
+独立的 `package.json` 与 `node_modules`，`.gitignore` / `.dockerignore` 已排除。
+
+```bash
+cd website
+npm install
+npm run dev       # http://localhost:4321/keel/
+npm run build     # 产出 dist/
+```
+
+内容结构：`src/content/docs/guide/`（框架指南 12 页）、`src/content/docs/docs/`（参考文档 11 页）、
+`src/pages/index.astro`（首页）、`src/pages/preview.astro`（界面预览）。
+
+部署：`.github/workflows/pages.yml` 在 `website/**` 变更时构建并发布到 GitHub Pages。
+**注意**：该 workflow 与 `ci.yml` 一样需要 token 具备 `workflow` scope 才能推送；
+缺 scope 时需从快照中排除 `.github/`。
