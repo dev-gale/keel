@@ -297,9 +297,11 @@
   .keel-section { padding-block: 3rem; }
 }
 
-/* 首页是 splash 模板：只隐藏 Starlight 默认的页面标题与 splash hero 区，
-   不动内容容器本身（否则整个首页会被隐藏） */
+/* 自写 splash 页面（首页 / 界面预览）：隐藏 Starlight 注入的默认页面标题与 hero，
+   但不动内容容器本身，否则整页会被隐藏 */
 main:has(.keel-home) > .content-panel:first-child .sl-container > h1#_top,
-main:has(.keel-home) .hero {
+main:has(.keel-home) .hero,
+main:has(.preview-page) > .content-panel:first-child .sl-container > h1#_top,
+main:has(.preview-page) .hero {
   display: none;
 }
