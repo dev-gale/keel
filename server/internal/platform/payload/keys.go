@@ -29,9 +29,20 @@ const (
 var wireEncoding = base64.RawURLEncoding.Strict()
 
 type Transport struct {
-	logger *slog.Logger
-	mu     sync.Mutex
-	keys   map[string]*channel
+	logger   *slog.Logger
+	disabled bool
+	mu       sync.Mutex
+	keys     map[string]*channel
+}
+
+// Option customizes a Transport.
+type Option func(*Transport)
+
+// WithoutEncryption leaves /api/v1 in plaintext for local debugging.
+func WithoutEncryption() Option {
+	return func(t *Transport) {
+		t.disabled = true
+	}
 }
 
 type channel struct {
@@ -41,12 +52,20 @@ type channel struct {
 	used              [maxRequests / 64]uint64
 }
 
-func New(logger *slog.Logger) *Transport {
-	return &Transport{logger: logger, keys: make(map[string]*channel)}
+func New(logger *slog.Logger, opts ...Option) *Transport {
+	transport := &Transport{logger: logger, keys: make(map[string]*channel)}
+	for _, opt := range opts {
+		opt(transport)
+	}
+	return transport
 }
 
 func (t *Transport) Handshake(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
+	if t.disabled {
+		c.JSON(http.StatusOK, gin.H{"version": version, "disabled": true})
+		return
+	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, keyBodyLimit)
 	var input struct {
 		Version   string `json:"version"`

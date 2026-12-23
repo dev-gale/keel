@@ -4,6 +4,8 @@ app:
   http_addr: ":8080"
   trusted_proxies: []
   cors_allowed_origins: ["http://localhost:8000", "http://127.0.0.1:8000"]
+  # 应用层加密开关：enabled 默认；本地调试可设为 disabled 或用 -plaintext 启动。
+  payload_encryption: enabled
   shutdown_timeout: 10s
 
 database:

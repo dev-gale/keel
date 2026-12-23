@@ -6,7 +6,7 @@ import {
 } from '@ant-design/icons';
 import { PageContainer, ProCard, StatisticCard } from '@ant-design/pro-components';
 import { history, useModel } from '@umijs/max';
-import { List, Result, Space, Spin, Tag, Typography, theme } from 'antd';
+import { Empty, Listy, Result, Space, Spin, Tag, Typography, theme } from 'antd';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { getIcon } from '@/constants/icons';
@@ -27,7 +27,7 @@ function flattenMenus(menus: MenuNode[]): MenuNode[] {
   return menus.flatMap((menu) => [menu, ...flattenMenus(menu.children ?? [])]);
 }
 
-type RecentLog = Pick<SysLog, 'created_at' | 'module' | 'action' | 'result'>;
+type RecentLog = Pick<SysLog, 'id' | 'created_at' | 'module' | 'action' | 'result'>;
 
 const RESULT_COLOR: Record<string, string> = {
   success: 'success',
@@ -209,24 +209,30 @@ export default function Welcome() {
           {(logsLoading || recentLogs !== null) && (
             <ProCard colSpan={{ xs: 24, lg: 12 }} title="最近操作" headerBordered>
               <Spin spinning={logsLoading}>
-                <List
-                  dataSource={recentLogs ?? []}
-                  locale={{ emptyText: '暂无操作记录' }}
-                  renderItem={(item) => (
-                    <List.Item style={{ padding: '8px 0' }}>
-                      <List.Item.Meta
-                        title={item.action}
-                        description={
-                          <Space size={8}>
-                            <Typography.Text type="secondary">{item.module}</Typography.Text>
-                            <Typography.Text type="secondary">{item.created_at}</Typography.Text>
-                          </Space>
-                        }
-                      />
-                      <Tag color={RESULT_COLOR[item.result] ?? 'default'}>{item.result}</Tag>
-                    </List.Item>
-                  )}
-                />
+                {recentLogs?.length ? (
+                  <Listy
+                    items={recentLogs}
+                    rowKey="id"
+                    rowHoverable={false}
+                    styles={{ item: { padding: '8px 0' } }}
+                    itemRender={(item) => (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <Typography.Text strong>{item.action}</Typography.Text>
+                          <div>
+                            <Space wrap size={8}>
+                              <Typography.Text type="secondary">{item.module}</Typography.Text>
+                              <Typography.Text type="secondary">{item.created_at}</Typography.Text>
+                            </Space>
+                          </div>
+                        </div>
+                        <Tag color={RESULT_COLOR[item.result] ?? 'default'}>{item.result}</Tag>
+                      </div>
+                    )}
+                  />
+                ) : (
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无操作记录" />
+                )}
               </Spin>
             </ProCard>
           )}

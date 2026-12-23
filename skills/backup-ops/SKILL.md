@@ -15,7 +15,7 @@ description: 使用仓库的 PostgreSQL 备份、隔离恢复校验与恢复脚�
 make backup
 ```
 
-确认 `backups/` 下的 `.dump`、`.dump.sha256` 和 `.dump.meta.json` 已生成。定期备份时由部署环境的调度器运行 `scripts/backup-postgres.sh`，保存退出状态和产物。数据库备份中的文件记录是元数据，实际上传文件需按存储后端单独备份。
+确认 `backups/` 下的 `.dump`、`.dump.sha256` 和 `.dump.meta.json` 已生成。定期备份时由部署环境的调度器运行 `deploy/backup-postgres.sh`，保存退出状态和产物。数据库备份中的文件记录是元数据，实际上传文件需按存储后端单独备份。
 
 ## 2. 在隔离库验证恢复
 

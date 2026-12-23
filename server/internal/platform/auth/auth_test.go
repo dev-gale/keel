@@ -71,6 +71,38 @@ func TestBuildMenuTreeNestsChildren(t *testing.T) {
 	}
 }
 
+func TestBuildMenuTreeKeepsNestedDirectoriesInAnyRowOrder(t *testing.T) {
+	level1, level2, level3 := int64(1), int64(2), int64(3)
+	menus := []model.Menu{
+		{Base: model.Base{ID: 4}, ParentID: &level3, Type: "menu", Name: "leaf", Visible: true, Sort: 1},
+		{Base: model.Base{ID: 2}, ParentID: &level1, Type: "directory", Name: "level-2", Visible: true, Sort: 1},
+		{Base: model.Base{ID: 3}, ParentID: &level2, Type: "directory", Name: "level-3", Visible: true, Sort: 1},
+		{Base: model.Base{ID: 1}, Type: "directory", Name: "level-1", Visible: true, Sort: 1},
+	}
+	tree := buildMenuTree(menus)
+	if len(tree) != 1 || tree[0].Name != "level-1" || len(tree[0].Children) != 1 {
+		t.Fatalf("unexpected first two levels: %#v", tree)
+	}
+	second := tree[0].Children[0]
+	if second.Name != "level-2" || len(second.Children) != 1 || second.Children[0].Name != "level-3" {
+		t.Fatalf("unexpected third level: %#v", second)
+	}
+	leaf := second.Children[0].Children
+	if len(leaf) != 1 || leaf[0].Name != "leaf" || leaf[0].Type != "menu" {
+		t.Fatalf("unexpected fourth level: %#v", leaf)
+	}
+}
+
+func TestBuildMenuTreeDropsNodesWithoutParent(t *testing.T) {
+	missing := int64(99)
+	menus := []model.Menu{
+		{Base: model.Base{ID: 2}, ParentID: &missing, Type: "menu", Name: "orphan", Visible: true},
+	}
+	if tree := buildMenuTree(menus); len(tree) != 0 {
+		t.Fatalf("orphans must not be promoted: %#v", tree)
+	}
+}
+
 func TestProfileSeparatesButtonPermissionsFromNavigation(t *testing.T) {
 	user := model.User{Username: "viewer", Status: "enabled"}
 	menus := []model.Menu{

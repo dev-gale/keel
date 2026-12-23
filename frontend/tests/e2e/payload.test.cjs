@@ -123,3 +123,34 @@ test('client rejects plaintext errors, changed status and corrupted ciphertext',
   });
   await assert.rejects(state.send('/login'), { name: 'OperationError' });
 });
+
+test('falls back to plaintext when the server disables encryption', async () => {
+  const createPayloadTransport = await loadPayloadTransport();
+  const calls = [];
+  const transport = createPayloadTransport(base, async (input, init) => {
+    const url = new URL(input);
+    calls.push({ path: url.pathname, headers: new Headers(init.headers), body: init.body });
+    assert.equal(init.credentials, 'include');
+    if (url.pathname === '/api/v1/auth/payload-key') {
+      return Response.json({ version: 'v1', disabled: true });
+    }
+    return Response.json({ code: 0, data: { ok: true } });
+  });
+
+  const response = await transport('/login', {
+    method: 'POST',
+    body: '{"a":1}',
+    headers: { 'Content-Type': 'application/json' },
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { code: 0, data: { ok: true } });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].path, '/api/v1/login');
+  assert.equal(calls[1].headers.get('X-Payload'), null);
+  assert.equal(calls[1].headers.get('Content-Type'), 'application/json');
+  assert.equal(calls[1].body, '{"a":1}');
+
+  await transport('/me');
+  assert.equal(calls.length, 3);
+  assert.equal(calls.filter((call) => call.path === '/api/v1/auth/payload-key').length, 1);
+});

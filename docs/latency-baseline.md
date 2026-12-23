@@ -1,6 +1,6 @@
 # 接口延迟 A/B 实测（Day0 打点 + 代码级优化）
 
-> 实施依据：`docs/latency-optimization-plan.md`（方案）与本轮 Day0 打点四项 + 8 项代码级采纳项。
+> 实施依据：Day0 打点四项 + 8 项代码级采纳项。
 > 环境：基准专用库 keel_bench（2 租户种子）、vegeta、全路由经应用层加密（payload v1）、零错误。
 
 ## 构建对照

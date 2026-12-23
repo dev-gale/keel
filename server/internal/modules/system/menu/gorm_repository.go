@@ -122,6 +122,15 @@ func (r *GormRepository) CountChildren(ctx context.Context, id int64) (int64, er
 	return count, nil
 }
 
+func (r *GormRepository) ChildTypes(ctx context.Context, id int64) ([]string, error) {
+	var types []string
+	if err := r.db.WithContext(ctx).Model(&model.Menu{}).
+		Where("parent_id = ?", id).Pluck("type", &types).Error; err != nil {
+		return nil, menuError(err)
+	}
+	return types, nil
+}
+
 func (r *GormRepository) ValidateAPIs(ctx context.Context, apiIDs []int64) error {
 	return database.ValidateIDs(r.db.WithContext(ctx), "sys_apis", apiIDs)
 }

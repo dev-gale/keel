@@ -1,11 +1,10 @@
 {
   "name": "keel-admin-web",
   "private": true,
-  "version": "0.4.0",
+  "version": "1.0.0",
   "scripts": {
-    "dev": "UMI_ENV=dev MOCK=none max dev --port 8000",
-    "start": "UMI_ENV=dev MOCK=none max dev --port 8000",
-    "build": "max build",
+    "dev": "cross-env UMI_ENV=dev MOCK=none max dev --port 8000",
+    "start": "cross-env UMI_ENV=dev MOCK=none max dev --port 8000",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint src config tests",
     "test": "node --test tests/*.test.cjs tests/e2e/*.test.cjs",
@@ -28,6 +27,7 @@
     "@types/node": "^25.6.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "cross-env": "^7.0.3",
     "playwright": "^1.65.1",
     "typescript": "^6.0.3"
   },
@@ -42,6 +42,8 @@
     "path-to-regexp": "^8.4.0",
     "node-fetch": "^3.3.2",
     "minimatch": "^9.0.5",
-    "esbuild": "^0.25.0"
+    "esbuild": "^0.25.0",
+    "axios": "0.36.0",
+    "domutils": "4.1.2"
   }
 }

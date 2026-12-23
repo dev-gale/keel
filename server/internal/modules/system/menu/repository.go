@@ -12,6 +12,9 @@ type Repository interface {
 	Create(ctx context.Context, entry *Menu) error
 	Update(ctx context.Context, entry Menu) error
 	CountChildren(ctx context.Context, id int64) (int64, error)
+	// ChildTypes lists the types of the direct children, used to validate
+	// type changes.
+	ChildTypes(ctx context.Context, id int64) ([]string, error)
 	// ValidateAPIs confirms every endpoint id exists in the API catalogue.
 	ValidateAPIs(ctx context.Context, apiIDs []int64) error
 	ReplaceAPILinks(ctx context.Context, id int64, apiIDs []int64) error

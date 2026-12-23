@@ -19,7 +19,7 @@ reference/
 frontend/node_modules
 frontend/package-lock.json.tmp
 tmp/agents/
-plugins/*/server/node_modules/
+/.agents/
 
 # website 独立托管于 keel.sorks.cn，不随框架仓库发布
 website/

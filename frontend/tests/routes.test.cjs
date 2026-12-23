@@ -74,12 +74,22 @@ test('authorizes an ordinary account from its nested menu paths, without an admi
       children: [{
         id: 2, type: 'menu', code: 'system_user', name: '用户管理', path: '/system/users',
         component: 'System/User', icon: 'UserOutlined', sort: 0,
+      }, {
+        id: 3, type: 'directory', code: 'system_audit', name: '审计管理', path: '', component: '', icon: '', sort: 1,
+        children: [{
+          id: 4, type: 'directory', code: 'system_audit_login', name: '登录审计', path: '', component: '', icon: '', sort: 0,
+          children: [{
+            id: 5, type: 'menu', code: 'system_audit_login_log', name: '登录日志', path: '/system/logs',
+            component: 'System/Log', icon: '', sort: 0,
+          }],
+        }],
       }],
     }],
   };
   const guard = access({ profile });
   assert.equal(guard.canAdmin, false);
   assert.equal(guard.canPath(routes.find(({ path }) => path === '/system/users')), true);
+  assert.equal(guard.canPath(routes.find(({ path }) => path === '/system/logs')), true);
   assert.equal(guard.canPath(routes.find(({ path }) => path === '/system/roles')), false);
   assert.equal(guard.canPath({ path: '/account/security' }), true);
   assert.equal(guard.hasPermission('system:user:read'), true);

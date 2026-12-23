@@ -2,13 +2,12 @@ import { DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined } from '@ant
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import {
   PageContainer,
-  ProCard,
   ProFormDigit,
   ProFormSelect,
   ProFormText,
   ProTable,
 } from '@ant-design/pro-components';
-import { App, Button, Empty, Input, List, Tag, Tooltip, Typography, theme } from 'antd';
+import { App, Button, Empty, Input, Listy, Spin, Splitter, Tag, Tooltip, Typography, theme } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DeleteConfirm from '@/components/DeleteConfirm';
 import EntityModalForm from '@/components/EntityModalForm';
@@ -162,18 +161,32 @@ export default function DictionaryPage() {
 
   return (
     <PageContainer title={false} className="dict-master-page">
-      <ProCard
-        split="vertical"
-        className="dict-master-card"
-        style={{ height: 'calc(100vh - 176px)' }}
+      <Splitter
+        style={{
+          height: 'calc(100vh - 176px)',
+          background: token.colorBgContainer,
+          border: `1px solid ${token.colorBorderSecondary}`,
+          borderRadius: token.borderRadiusLG,
+          overflow: 'hidden',
+        }}
       >
-        <ProCard
-          colSpan="360px"
-          title="字典类型"
-          headerBordered
-          styles={{ body: { padding: '12px 0', overflowY: 'auto' } }}
+        <Splitter.Panel
+          defaultSize={360}
+          min={360}
+          max="50%"
+          style={{ display: 'flex', flexDirection: 'column' }}
         >
-          <div style={{ display: 'flex', gap: 8, padding: '0 12px 12px' }}>
+          <div
+            style={{
+              padding: '12px 16px',
+              fontSize: 16,
+              fontWeight: 600,
+              borderBottom: `1px solid ${token.colorBorderSecondary}`,
+            }}
+          >
+            字典类型
+          </div>
+          <div style={{ display: 'flex', gap: 8, padding: '12px 12px 8px' }}>
             <Input
               allowClear
               prefix={<SearchOutlined />}
@@ -192,74 +205,102 @@ export default function DictionaryPage() {
               新建类型
             </Button>
           </div>
-          <List
-            loading={typesLoading}
-            dataSource={filteredTypes}
-            locale={{ emptyText: keyword ? '无匹配字典类型' : '暂无字典类型' }}
-            renderItem={(item) => (
-              <List.Item
-                style={{
-                  cursor: 'pointer',
-                  padding: '10px 12px',
-                  background: item.id === selectedTypeId ? token.colorPrimaryBg : undefined,
-                }}
-                onClick={() => setSelectedTypeId(item.id)}
-                actions={[
-                  <Tooltip key="edit" title="编辑">
-                    <Button
-                      type="text"
-                      size="small"
-                      icon={<EditOutlined />}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setTypeEditing(item);
-                        setTypeFormOpen(true);
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+            <Spin spinning={typesLoading}>
+              {filteredTypes.length ? (
+                <Listy<DictType>
+                  items={filteredTypes}
+                  rowKey="id"
+                  styles={{ item: { padding: 0 } }}
+                  itemRender={(item, index) => (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        padding: '10px 12px',
+                        cursor: 'pointer',
+                        background: item.id === selectedTypeId ? token.colorPrimaryBg : undefined,
+                        borderBottom:
+                          index < filteredTypes.length - 1
+                            ? `1px solid ${token.colorSplit}`
+                            : undefined,
                       }}
-                    />
-                  </Tooltip>,
-                  <span key="delete" onClick={(event) => event.stopPropagation()}>
-                    <DeleteConfirm title="删除该字典类型？" onConfirm={() => void removeType(item)}>
-                      <Tooltip title="删除">
-                        <Button type="text" size="small" danger icon={<DeleteOutlined />} />
-                      </Tooltip>
-                    </DeleteConfirm>
-                  </span>,
-                ]}
-              >
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Typography.Text strong ellipsis>
-                      {item.name}
-                    </Typography.Text>
-                    <Tag
-                      style={{ marginInlineEnd: 0 }}
-                      color={item.status === 'enabled' ? 'success' : 'default'}
+                      onClick={() => setSelectedTypeId(item.id)}
                     >
-                      {STATUS_ENUM[item.status].text}
-                    </Tag>
-                  </div>
-                  <Typography.Text
-                    type="secondary"
-                    code
-                    style={{
-                      fontSize: 12,
-                      display: 'block',
-                      maxWidth: 200,
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
-                  >
-                    {item.code}
-                  </Typography.Text>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <Typography.Text strong ellipsis>
+                            {item.name}
+                          </Typography.Text>
+                          <Tag
+                            style={{ marginInlineEnd: 0 }}
+                            color={item.status === 'enabled' ? 'success' : 'default'}
+                          >
+                            {STATUS_ENUM[item.status].text}
+                          </Tag>
+                        </div>
+                        <Typography.Text
+                          type="secondary"
+                          code
+                          style={{
+                            fontSize: 12,
+                            display: 'block',
+                            maxWidth: 200,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {item.code}
+                        </Typography.Text>
+                      </div>
+                      <div style={{ display: 'flex', flexShrink: 0 }}>
+                        <Tooltip title="编辑">
+                          <Button
+                            type="text"
+                            size="small"
+                            icon={<EditOutlined />}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setTypeEditing(item);
+                              setTypeFormOpen(true);
+                            }}
+                          />
+                        </Tooltip>
+                        <span onClick={(event) => event.stopPropagation()}>
+                          <DeleteConfirm title="删除该字典类型？" onConfirm={() => void removeType(item)}>
+                            <Tooltip title="删除">
+                              <Button type="text" size="small" danger icon={<DeleteOutlined />} />
+                            </Tooltip>
+                          </DeleteConfirm>
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                />
+              ) : (
+                <div style={{ padding: '24px 12px' }}>
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={keyword ? '无匹配字典类型' : '暂无字典类型'}
+                  />
                 </div>
-              </List.Item>
-            )}
-          />
-        </ProCard>
-        <ProCard style={{ padding: '0 16px 16px' }}>
+              )}
+            </Spin>
+          </div>
+        </Splitter.Panel>
+        <Splitter.Panel
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            minWidth: 0,
+            padding: '0 16px 16px',
+            overflow: 'auto',
+          }}
+        >
           {!activeType ? (
-            <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Empty description="请先选择左侧字典类型" />
             </div>
           ) : (
@@ -305,10 +346,10 @@ export default function DictionaryPage() {
               }}
             />
           )}
-        </ProCard>
-      </ProCard>
+        </Splitter.Panel>
+      </Splitter>
       <EntityModalForm<TypeFormValues>
-        key={typeEditing?.id ?? 'create'}
+        key={`type-${typeEditing?.id ?? 'create'}`}
         open={typeFormOpen}
         title={typeEditing ? '编辑字典类型' : '新建字典类型'}
         width={modalWidthFor(3)}
@@ -333,7 +374,7 @@ export default function DictionaryPage() {
         <ProFormSelect name="status" label="状态" options={STATUS_OPTIONS} />
       </EntityModalForm>
       <EntityModalForm<ItemFormValues>
-        key={itemEditing?.id ?? 'create'}
+        key={`item-${itemEditing?.id ?? 'create'}`}
         open={itemFormOpen}
         title={itemEditing ? '编辑字典项' : '新增字典项'}
         width={modalWidthFor(5)}

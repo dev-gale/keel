@@ -4,18 +4,13 @@
 
 ## 环境准备
 
-- Go 1.27+、Node.js 22+、PostgreSQL 16+（推荐 19）、Redis 7+
+- Go 1.27.5+、Node.js 22+、PostgreSQL 16+（推荐 19）、Redis 7+
 - 复制 `.env.example` 为 `.env` 并填写本地值（所有口令字段默认留空，本地自定）
 - 初始化与启动见 README「快速开始」
 
 ## 提交前检查
 
-```bash
-# 后端
-cd server && gofmt -l . && go vet ./... && go test ./...
-# 前端
-cd frontend && npm run typecheck && npm run lint && npm run build
-```
+先执行 `npm --prefix frontend ci` 安装依赖，再从仓库根运行 `go -C server run ./cmd/check`，依次检查迁移、Go 格式、vet、测试、govulncheck 和前端测试、类型、lint。首次运行 govulncheck 需要网络。可加 `-base <目标分支>` 检查新增迁移版本。
 
 集成测试需要独立的 PostgreSQL 和 Redis。用 `TEST_DATABASE_DSN` 指定可建临时库的测试连接，用 `TEST_REDIS_ADDR` 指定专用 Redis；不要使用开发或生产实例。缺少相应环境变量的用例会跳过。
 
@@ -33,7 +28,7 @@ cd frontend && npm run typecheck && npm run lint && npm run build
 - 新增菜单、API 和授权关系时，随功能提交独立的 SQL up/down 迁移，不改已冻结的基线。同一编号只有一对文件；合并负责人按目标分支的合入顺序协调编号。新增迁移的编号必须大于目标分支的最大版本。
 - API 定义写在对应的 OpenAPI 模块片段里。改动公共接口（例如角色或职位选项）时，请同时验证依赖它的页面与角色授权；单独检查路由存在并不能证明角色有权调用。
 
-合入前，把 `<目标分支>` 换成最新的目标分支引用，运行 `bash scripts/check-migrations.sh <目标分支>` 检查编号和配对。不传引用时只检查当前工作树的命名和配对。
+合入前，把 `<目标分支>` 换成最新的目标分支引用，运行 `go -C server run ./cmd/check -migrations -base <目标分支>` 检查编号和配对。不传引用时只检查当前工作树的命名和配对。
 
 ## 提交信息
 

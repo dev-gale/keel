@@ -14,8 +14,6 @@ export default defineConfig({
   alias: {
     '@root': join(__dirname, '..'),
   },
-  hash: true,
-  esbuildMinifyIIFE: true,
   // 现代浏览器目标：消除 topLevelAwait/async-await 的 webpack 兼容性告警
   targets: { chrome: 89, edge: 91, firefox: 89, safari: 15 },
   publicPath: PUBLIC_PATH,

@@ -6,7 +6,9 @@ import (
 	model "keel/server/internal/persistence"
 )
 
-// BuildMenuTree assembles the navigable menu tree from flat rows.
+// BuildMenuTree assembles the navigable menu tree from flat rows in any order.
+// Nodes whose parent is missing from the input are dropped rather than promoted,
+// so an unauthorized or hidden ancestor hides its subtree.
 func BuildMenuTree(menus []model.Menu) []MenuNode {
 	nodes := make(map[int64]*MenuNode, len(menus))
 	for _, menu := range menus {
@@ -15,43 +17,34 @@ func BuildMenuTree(menus []model.Menu) []MenuNode {
 			Path: menu.Path, Component: menu.Component, Icon: menu.Icon, Sort: menu.Sort,
 		}
 	}
-	roots := make([]*MenuNode, 0)
+	children := make(map[int64][]int64, len(menus))
+	roots := make([]int64, 0)
 	for _, menu := range menus {
-		node := nodes[menu.ID]
 		if menu.ParentID == nil {
-			roots = append(roots, node)
+			roots = append(roots, menu.ID)
 			continue
 		}
-		if parent, ok := nodes[*menu.ParentID]; ok {
-			parent.Children = append(parent.Children, *node)
+		if _, ok := nodes[*menu.ParentID]; ok && *menu.ParentID != menu.ID {
+			children[*menu.ParentID] = append(children[*menu.ParentID], menu.ID)
 		}
 	}
-	sortNodes(roots)
-	result := make([]MenuNode, len(roots))
-	for i, node := range roots {
-		result[i] = *node
-	}
-	return result
-}
-
-func sortNodes(nodes []*MenuNode) {
-	sort.Slice(nodes, func(i, j int) bool {
-		if nodes[i].Sort == nodes[j].Sort {
-			return nodes[i].ID < nodes[j].ID
+	var build func(ids []int64) []MenuNode
+	build = func(ids []int64) []MenuNode {
+		result := make([]MenuNode, 0, len(ids))
+		for _, id := range ids {
+			node := nodes[id]
+			node.Children = build(children[id])
+			result = append(result, *node)
 		}
-		return nodes[i].Sort < nodes[j].Sort
-	})
-	for _, node := range nodes {
-		sort.Slice(node.Children, func(i, j int) bool {
-			if node.Children[i].Sort == node.Children[j].Sort {
-				return node.Children[i].ID < node.Children[j].ID
+		sort.Slice(result, func(i, j int) bool {
+			if result[i].Sort == result[j].Sort {
+				return result[i].ID < result[j].ID
 			}
-			return node.Children[i].Sort < node.Children[j].Sort
+			return result[i].Sort < result[j].Sort
 		})
-		for i := range node.Children {
-			sortNodes([]*MenuNode{&node.Children[i]})
-		}
+		return result
 	}
+	return build(roots)
 }
 
 // ProfileFrom projects a user, its role codes and its granted menus.
