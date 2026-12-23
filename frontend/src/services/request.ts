@@ -66,11 +66,14 @@ interface PayloadChannel {
 
 type PayloadOptions = Omit<RequestInit, "body"> & { body?: string | FormData };
 
+const PLAINTEXT = "plaintext" as const;
+type Negotiated = PayloadChannel | typeof PLAINTEXT;
+
 async function negotiate(
   base: string,
   send: typeof fetch,
   signal?: AbortSignal | null,
-): Promise<PayloadChannel> {
+): Promise<Negotiated> {
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) {
     throw new Error("加密接口需要支持 Web Crypto 的安全上下文");
@@ -98,6 +101,7 @@ async function negotiate(
     throw new Error("无法建立接口加密会话");
   }
   const key = await reply.json();
+  if (key?.version === VERSION && key.disabled === true) return PLAINTEXT;
   if (
     !key ||
     key.version !== VERSION ||
@@ -185,6 +189,7 @@ export function createPayloadTransport(
   send: typeof fetch = fetch,
 ) {
   let channel: PayloadChannel | undefined;
+  let plaintext = false;
   let pending: Promise<void> | undefined;
 
   return async (
@@ -192,27 +197,40 @@ export function createPayloadTransport(
     options: PayloadOptions = {},
   ): Promise<Response> => {
     while (
-      !channel ||
-      channel.nextSequence >= channel.maxRequests ||
-      performance.now() >= channel.renewAt
+      !plaintext &&
+      (!channel ||
+        channel.nextSequence >= channel.maxRequests ||
+        performance.now() >= channel.renewAt)
     ) {
       pending ??= negotiate(base, send, options.signal)
         .then((next) => {
-          channel = next;
+          if (next === PLAINTEXT) plaintext = true;
+          else channel = next;
         })
         .finally(() => {
           pending = undefined;
         });
       await pending;
     }
-    const key = channel;
-    const sequence = key.nextSequence++;
-    const nonce = new Uint8Array(12);
-    new DataView(nonce.buffer).setUint32(8, sequence);
     const url = new URL(`${base}${path}`, globalThis.location?.origin);
     url.hash = "";
     if (!url.search) url.search = "";
     const method = (options.method ?? "GET").toUpperCase();
+    if (plaintext) {
+      return send(url, {
+        ...options,
+        method,
+        headers: new Headers(options.headers),
+        credentials: "include",
+        cache: "no-store",
+        redirect: "error",
+      });
+    }
+    const key = channel;
+    if (!key) throw new Error("无法建立接口加密会话");
+    const sequence = key.nextSequence++;
+    const nonce = new Uint8Array(12);
+    new DataView(nonce.buffer).setUint32(8, sequence);
     const headers = new Headers(options.headers);
     const aad = [
       PROTOCOL,

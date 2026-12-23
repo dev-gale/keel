@@ -294,3 +294,37 @@ func TestPanicResponseStaysEncrypted(t *testing.T) {
 		t.Fatal("partial response survived panic")
 	}
 }
+
+func TestDisabledTransportServesPlaintext(t *testing.T) {
+	transport := New(slog.New(slog.NewTextHandler(io.Discard, nil)), WithoutEncryption())
+	router := gin.New()
+	router.POST("/api/v1/auth/payload-key", transport.Handshake)
+	api := router.Group("/api/v1", transport.Middleware(1<<20))
+	api.POST("/echo", func(c *gin.Context) {
+		var body struct{ Value string }
+		if err := c.ShouldBindJSON(&body); err != nil {
+			c.String(http.StatusBadRequest, "bad DTO")
+			return
+		}
+		c.JSON(http.StatusCreated, gin.H{"got": body.Value})
+	})
+
+	w := perform(router, httptest.NewRequest(http.MethodPost, "/api/v1/auth/payload-key", strings.NewReader(`{"version":"v1","public_key":"ignored"}`)))
+	if w.Code != http.StatusOK || w.Header().Get(Header) != "" {
+		t.Fatalf("handshake: status=%d headers=%v", w.Code, w.Header())
+	}
+	var reply struct {
+		Version  string `json:"version"`
+		Disabled bool   `json:"disabled"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || reply.Version != "v1" || !reply.Disabled {
+		t.Fatalf("unexpected handshake reply: %s", w.Body.String())
+	}
+
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/echo", strings.NewReader(`{"value":"plain"}`))
+	request.Header.Set("Content-Type", "application/json")
+	w = perform(router, request)
+	if w.Code != http.StatusCreated || w.Header().Get(Header) != "" || !strings.Contains(w.Body.String(), `"got":"plain"`) {
+		t.Fatalf("plaintext request failed: status=%d headers=%v body=%s", w.Code, w.Header(), w.Body.String())
+	}
+}

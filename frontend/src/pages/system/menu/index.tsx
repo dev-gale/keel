@@ -21,7 +21,7 @@ import { MENU_TYPE_ENUM, STATUS_ENUM } from '@/constants/status';
 import { listAPIOptions } from '@/services/system/api';
 import { createMenu, deleteMenu, listMenus, updateMenu, type Menu, type MenuInput } from '@/services/system/menu';
 import { errorMessage } from '@/utils/error';
-import type { TreeSelectOption } from '@/utils/tree';
+import { findTreePath, type TreeSelectOption } from '@/utils/tree';
 
 interface MenuFormValues {
   parent_id?: number;
@@ -55,27 +55,25 @@ const TYPE_OPTIONS = [
   { label: '按钮', value: 'button' },
 ];
 
-/** 目录/菜单可作为父节点；按钮不能有子节点。先递归构建子树，再判断节点本身是否可选。 */
+/** 与后端 canParent 对齐：目录可挂任意类型，菜单下只能挂按钮，按钮不能再有子项。 */
+function canBeParent(parent: Menu['type'], child: Menu['type']): boolean {
+  return parent === 'directory' || (parent === 'menu' && child === 'button');
+}
+
+function parentTypeOf(menus: Menu[], id?: number | null): Menu['type'] | undefined {
+  if (id == null) return undefined;
+  return findTreePath(menus, (menu) => menu.id === id)?.at(-1)?.type;
+}
+
+/** 递归构建可选父级树；排除自身及其整棵子树，避免把节点挂到自己的后代下。 */
 function toParentOptions(menus: Menu[], type: Menu['type'], selfId?: number): TreeSelectOption[] {
-  const allowed = new Set<Menu['type']>(
-    type === 'button' ? ['directory', 'menu'] : type === 'menu' ? ['directory'] : [],
-  );
-  return menus
-    .map((menu) => {
-      const children = menu.children?.length
-        ? toParentOptions(menu.children, type, selfId)
-        : undefined;
-      return {
-        selectable: menu.id !== selfId && allowed.has(menu.type),
-        option: {
-          label: menu.name,
-          value: menu.id,
-          children: children?.length ? children : undefined,
-        },
-      };
-    })
-    .filter(({ selectable }) => selectable)
-    .map(({ option }) => option);
+  return menus.flatMap((menu) => {
+    if (menu.id === selfId || !canBeParent(menu.type, type)) return [];
+    const children = menu.children?.length
+      ? toParentOptions(menu.children, type, selfId)
+      : [];
+    return [{ label: menu.name, value: menu.id, children: children.length ? children : undefined }];
+  });
 }
 
 async function fetchMenus() {
@@ -147,7 +145,9 @@ function MenuFormModal({
   onSaved: () => void;
 }) {
   const { message } = App.useApp();
-  const [type, setType] = useState<Menu['type']>(record?.type ?? 'menu');
+  const defaultType: Menu['type'] =
+    record?.type ?? (parentTypeOf(menus, parentId) === 'menu' ? 'button' : 'menu');
+  const [type, setType] = useState<Menu['type']>(defaultType);
   const [form] = ProForm.useForm<MenuFormValues>();
 
   const handleFinish = async (values: MenuFormValues) => {
@@ -198,7 +198,7 @@ function MenuFormModal({
       }}
       initialValues={{
         parent_id: record?.parent_id ?? parentId,
-        type: record?.type ?? 'menu',
+        type: defaultType,
         code: record?.code,
         name: record?.name,
         path: record?.path,
@@ -223,7 +223,11 @@ function MenuFormModal({
         fieldProps={{
           onChange: (value: Menu['type']) => {
             setType(value);
-            form.setFieldValue('parent_id', undefined);
+            const selected = form.getFieldValue('parent_id') as number | undefined;
+            const parentType = parentTypeOf(menus, selected);
+            if (parentType && !canBeParent(parentType, value)) {
+              form.setFieldValue('parent_id', undefined);
+            }
           },
         }}
       />

@@ -5,7 +5,31 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [1.0.0] - 2026-12-23
+
+### 新增
+
+- 菜单支持多级目录：目录可嵌套，按钮不计入导航；登录返回的菜单树完整保留各层级。
+- 本地开发可通过 `PAYLOAD_ENCRYPTION=disabled` 或 `-plaintext` 关闭应用层加密，仅限开发环境；前端自动识别传输模式。
+- 字典管理改为可拖拽 Splitter 主从布局，工作台与字典列表迁移到 Listy。
+- 新增根、后端、前端、表设计四份 AGENTS.md 与 `docs/modules` 模块开发文档。
+- 新增 `go -C server run ./cmd/check`：迁移文件检查、gofmt、vet、测试、govulncheck 与前端检查；Windows、macOS、Linux 无需 Bash 或 Make。
+
+### 变更
+
+- 开发入口统一为 `go -C server run ./cmd/api`、`./cmd/migrate` 和 `npm --prefix frontend run dev`；前端环境变量改用 cross-env 设置。
+- 移除根 `scripts/` 与仓库内打包配置，Compose 使用外部提供的 `KEEL_SERVER_IMAGE`、`KEEL_WEB_IMAGE`。
+- 官网、官网 Nginx 配置和 Agent 编排插件迁出为独立项目。
+- 安全升级：Go 1.27.5、go-jose v4.1.9、golang.org/x/net v0.64.0，axios 0.36.0 与 domutils 4.1.2 通过 overrides 升级。
+
+### 已知限制
+
+- Umi 4 依赖的 react-router 6.30.6 存在高危公告，修复版本 7.x 与 Umi 4 不兼容。CI 依赖审计门禁调整为 critical，待 Umi 支持后升级。
+
+### 升级注意
+
+- 基线仍为 `000016_single_instance_baseline`，无新增迁移；API 不在启动时迁移。
+- Go 最低版本提升到 1.27.5。
 
 ## [0.4.0] - 2026-12-01
 

@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 CONFIG ?= ../configs/server.local.yaml
 
-.PHONY: dev-server dev-web test test-race lint build migrate-up compose-up compose-down backup restore verify-restore check-files check
+.PHONY: dev-server dev-web test test-race lint migrate-up compose-up compose-down backup restore verify-restore check-files check
 
 dev-server:
 	cd server && env -u MIGRATION_DATABASE_DSN -u MIGRATION_DB_PASSWORD -u POSTGRES_PASSWORD \
@@ -21,30 +21,26 @@ lint:
 	cd server && go vet ./...
 	cd frontend && npm run typecheck && npm run lint
 
-build:
-	cd server && go build ./...
-	cd frontend && npm run build
-
 migrate-up:
-	./scripts/migrate.sh
+	go -C server run ./cmd/migrate
 
 compose-up:
-	docker compose -p keel-single --profile full up -d --build
+	docker compose -p keel-single --profile full up -d
 
 compose-down:
 	docker compose -p keel-single --profile full down
 
 backup:
-	./scripts/backup-postgres.sh
+	./deploy/backup-postgres.sh
 
 restore:
-	./scripts/restore-postgres.sh "$(FILE)"
+	./deploy/restore-postgres.sh "$(FILE)"
 
 verify-restore:
-	./scripts/verify-restore.sh "$(FILE)"
+	./deploy/verify-restore.sh "$(FILE)"
 
 check-files:
-	./scripts/check-file-consistency.sh
+	./deploy/check-file-consistency.sh
 
 check:
-	./scripts/check.sh
+	go -C server run ./cmd/check

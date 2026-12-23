@@ -1,9 +1,5 @@
 name: keel-single
 
-x-server-build: &server-build
-  context: .
-  dockerfile: deploy/server.Dockerfile
-
 services:
   postgres:
     image: postgres:19-alpine
@@ -40,8 +36,7 @@ services:
 
   migration:
     profiles: ["full"]
-    image: keel-single-server:local
-    build: *server-build
+    image: ${KEEL_SERVER_IMAGE:-keel-single-server:local}
     entrypoint: ["/app/migrate"]
     restart: "no"
     healthcheck:
@@ -54,8 +49,7 @@ services:
 
   server:
     profiles: ["full"]
-    image: keel-single-server:local
-    build: *server-build
+    image: ${KEEL_SERVER_IMAGE:-keel-single-server:local}
     environment:
       APP_ENV: local
       DATABASE_DSN: "postgres://keel_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/keel_single?sslmode=disable"
@@ -106,9 +100,7 @@ services:
 
   web:
     profiles: ["full"]
-    build:
-      context: .
-      dockerfile: deploy/frontend.Dockerfile
+    image: ${KEEL_WEB_IMAGE:-keel-single-web:local}
     ports:
       - "127.0.0.1:18081:80"
     depends_on:

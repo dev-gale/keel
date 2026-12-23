@@ -32,7 +32,7 @@ const (
 // Middleware wraps the API group before auth, policy, and business handlers.
 func (t *Transport) Middleware(uploadLimit int64) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if exempt(c) {
+		if t.disabled || exempt(c) {
 			c.Next()
 			return
 		}

@@ -110,6 +110,44 @@ func TestMFAValidation(t *testing.T) {
 	}
 }
 
+func TestPayloadEncryptionToggle(t *testing.T) {
+	body := replaceOnce(minimalConfig, "app:\n  env: local\n", "app:\n  env: local\n  payload_encryption: disabled\n")
+	cfg, err := Load(writeConfig(t, body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.App.PayloadEncryption != "disabled" {
+		t.Fatalf("expected disabled payload encryption, got %q", cfg.App.PayloadEncryption)
+	}
+
+	t.Setenv("PAYLOAD_ENCRYPTION", "disabled")
+	cfg, err = Load(writeConfig(t, minimalConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.App.PayloadEncryption != "disabled" {
+		t.Fatalf("expected env override to disable payload encryption, got %q", cfg.App.PayloadEncryption)
+	}
+
+	production := minimalProductionConfig()
+	production.App.PayloadEncryption = "disabled"
+	if err := production.Validate(); err == nil {
+		t.Fatal("expected production to reject disabled payload encryption")
+	}
+
+	local := minimalProductionConfig()
+	local.App.Env = "local"
+	local.App.PayloadEncryption = "disabled"
+	if err := local.Validate(); err != nil {
+		t.Fatalf("expected local to allow disabled payload encryption: %v", err)
+	}
+
+	local.App.PayloadEncryption = "sometimes"
+	if err := local.Validate(); err == nil {
+		t.Fatal("expected invalid payload_encryption value to fail")
+	}
+}
+
 func TestOIDCValidation(t *testing.T) {
 	body := replaceOnce(minimalConfig, "auth:\n", "auth:\n  oidc:\n    enabled: true\n    frontend_url: http://localhost:5173\n")
 	if _, err := Load(writeConfig(t, body)); err == nil {

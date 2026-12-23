@@ -6,14 +6,14 @@
 
 | 凭据 | 提供给谁 | 权限 |
 | --- | --- | --- |
-| `MIGRATION_DATABASE_DSN` | `make migrate-up` 或一次性 Compose `migration` 服务 | 在新库 `keel_single` 执行 DDL，通常为 `keel_migrator` |
+| `MIGRATION_DATABASE_DSN` | `go -C server run ./cmd/migrate` 或一次性 Compose `migration` 服务 | 在新库 `keel_single` 执行 DDL，通常为 `keel_migrator` |
 | `DATABASE_DSN` | API 进程 | `keel_app` 或等效账户，只持有业务所需访问、表读写与序列权限；非数据库或业务对象所有者，无 DDL 权限 |
 
 自管 PostgreSQL 参照 `deploy/postgres-init.sh` 创建新库、迁移角色及运行角色。Compose 将迁移状态放在 `keel_migrations.schema_migrations`，不对运行角色授予访问权限。在迁移进程使用 URL 明示新库库名，并用与初始化一致的状态表配置。API 不读取迁移凭据，也不执行迁移。
 
 ```bash
 # 在仓库根目录，NEW_DATABASE_MIGRATOR_URL 由运维密钥配置提供
-MIGRATION_DATABASE_DSN="$NEW_DATABASE_MIGRATOR_URL" make migrate-up
+MIGRATION_DATABASE_DSN="$NEW_DATABASE_MIGRATOR_URL" go -C server run ./cmd/migrate
 ```
 
 迁移成功后再注入运行环境并启动 API。仅含基线时，检查状态表应为 `version=16`、`dirty=false`；后续模块迁移从 `000017` 起，使用同一套新库连接及状态表。迁移失败时不启动新版服务、不直接改 `dirty` 标记。基线 down 会删除业务数据，不是回滚应用的办法。
@@ -23,8 +23,10 @@ MIGRATION_DATABASE_DSN="$NEW_DATABASE_MIGRATOR_URL" make migrate-up
 在新实例的工作目录从 `.env.example` 创建 `.env`，为 PostgreSQL 初始化账号、迁移和应用角色分别填入 `POSTGRES_PASSWORD`、`MIGRATION_DB_PASSWORD`、`APP_DB_PASSWORD`。另填 `AUTH_HASH_SECRET`、`MFA_ENCRYPTION_KEY`、`OPS_AUTH_TOKEN`、`ADMIN_PASSWORD` 和 `GRAFANA_ADMIN_PASSWORD`。不提交含密钥的文件。
 
 ```bash
-docker compose --env-file .env --profile full up -d --build
+docker compose --env-file .env --profile full up -d
 ```
+
+`full` 仅运行现成镜像。设置 `KEEL_SERVER_IMAGE`、`KEEL_WEB_IMAGE` 或预先提供 `keel-single-server:local`、`keel-single-web:local`。后端镜像须默认运行 API、提供健康检查和 `/app/migrate`，并使用 `/var/lib/keel/uploads`；前端镜像须在 80 端口提供页面及反向代理。仅启动依赖可执行 `docker compose up -d postgres redis`。
 
 沿用独立的 `keel-single` 项目及其 PostgreSQL、Redis、上传卷。`migration` 必须成功退出后才能启动 API；它不是常驻服务。Compose 示例用于本地运行；生产需要额外配置 HTTPS、Cookie、受信代理和 Redis 认证/网络隔离。自建生产环境先独立迁移、再切换前后端，并用 `/health/ready`、管理员登录及普通角色授权验证。
 
@@ -41,6 +43,6 @@ docker compose --env-file .env --profile full up -d --build
 
 - `/metrics` 与 pprof 由独立监听器提供。配置 `OPS_AUTH_TOKEN`（至少 16 字符）后使用 Bearer 鉴权；未配 token 只允许回环访问。非回环绑定必须配 token，生产保持 pprof 关闭。
 - 代理应正确传递来源地址，并在 `TRUSTED_PROXIES` 中仅列可信代理，否则登录限流和审计 IP 可能按代理地址计。`sys_logs` 的 `operation` 保留 30 天、`login` / `request` 保留 180 天；`cleanup_logs` 按批物理清理。
-- 按需备份**新基线实例**：仅为备份进程设置 `BACKUP_DATABASE_DSN`，确保能读取业务数据和迁移状态；`make verify-restore` 使用隔离的维护连接创建临时库验证归档。真实恢复只能指向另一个已初始化角色和 schema、但没有业务对象的空库，不预跑迁移，也不覆盖现有实例。数据库备份只含文件元数据，实际上传对象需单独备份。
+- 按需备份**新基线实例**：仅为备份进程设置 `BACKUP_DATABASE_DSN`，确保能读取业务数据和迁移状态；`bash deploy/verify-restore.sh <备份文件>` 使用隔离的维护连接创建临时库验证归档。真实恢复只能指向另一个已初始化角色和 schema、但没有业务对象的空库，不预跑迁移，也不覆盖现有实例。数据库备份只含文件元数据，实际上传对象需单独备份。
 
 完整环境变量、生产校验与命令见官网[部署与运维](https://keel.sorks.cn/guide/deploy/)、[配置项参考](https://keel.sorks.cn/docs/configuration/)和[脚本与命令](https://keel.sorks.cn/docs/scripts/)。

@@ -23,12 +23,13 @@ func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
 }
 
 type AppConfig struct {
-	Name            string   `yaml:"name"`
-	Env             string   `yaml:"env"`
-	HTTPAddr        string   `yaml:"http_addr"`
-	CORSOrigins     []string `yaml:"cors_allowed_origins"`
-	TrustedProxies  []string `yaml:"trusted_proxies"`
-	ShutdownTimeout Duration `yaml:"shutdown_timeout"`
+	Name              string   `yaml:"name"`
+	Env               string   `yaml:"env"`
+	HTTPAddr          string   `yaml:"http_addr"`
+	CORSOrigins       []string `yaml:"cors_allowed_origins"`
+	TrustedProxies    []string `yaml:"trusted_proxies"`
+	PayloadEncryption string   `yaml:"payload_encryption"`
+	ShutdownTimeout   Duration `yaml:"shutdown_timeout"`
 }
 
 type DatabaseConfig struct {
@@ -196,6 +197,7 @@ func applyEnv(cfg *Config) {
 	}
 	set("APP_ENV", &cfg.App.Env)
 	set("HTTP_ADDR", &cfg.App.HTTPAddr)
+	set("PAYLOAD_ENCRYPTION", &cfg.App.PayloadEncryption)
 	set("DATABASE_DSN", &cfg.Database.DSN)
 	set("DATABASE_LOG_LEVEL", &cfg.Database.LogLevel)
 	set("REDIS_ADDR", &cfg.Redis.Addr)
@@ -290,6 +292,9 @@ func applyDefaults(cfg *Config) {
 	if cfg.App.HTTPAddr == "" {
 		cfg.App.HTTPAddr = ":8080"
 	}
+	if cfg.App.PayloadEncryption == "" {
+		cfg.App.PayloadEncryption = "enabled"
+	}
 	if cfg.App.ShutdownTimeout.Duration == 0 {
 		cfg.App.ShutdownTimeout.Duration = 10 * time.Second
 	}
@@ -367,6 +372,15 @@ func applyDefaults(cfg *Config) {
 }
 
 func (c *Config) Validate() error {
+	switch strings.ToLower(c.App.PayloadEncryption) {
+	case "", "enabled":
+	case "disabled":
+		if c.App.Env != "local" && c.App.Env != "dev" && c.App.Env != "test" {
+			return fmt.Errorf("payload encryption can be disabled only when app.env is local, dev or test")
+		}
+	default:
+		return fmt.Errorf("app.payload_encryption must be enabled or disabled")
+	}
 	if c.Database.DSN == "" {
 		return fmt.Errorf("database.dsn is required")
 	}

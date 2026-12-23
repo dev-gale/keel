@@ -85,11 +85,17 @@ func (s *Service) Update(ctx context.Context, actor Actor, id int64, input MenuI
 		UpdatedBy: actor.UserID,
 	}
 	return s.tx.WithinTx(ctx, func(ctx context.Context, tx Repository) error {
-		if _, err := tx.Find(ctx, id); err != nil {
+		existing, err := tx.Find(ctx, id)
+		if err != nil {
 			return err
 		}
 		if err := checkParent(ctx, tx, id, input.ParentID, input.Type); err != nil {
 			return err
+		}
+		if existing.Type != input.Type {
+			if err := checkChildren(ctx, tx, id, input.Type); err != nil {
+				return err
+			}
 		}
 		if err := tx.ValidateAPIs(ctx, input.APIIDs); err != nil {
 			return err
@@ -127,7 +133,9 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id int64) error {
 	})
 }
 
-// checkParent validates the requested parent against cycles and type rank.
+// checkParent validates the requested parent against cycles and type rules.
+// Directories may nest, so every ancestor above the direct parent must be a
+// directory; only the direct parent may be a menu, and only for buttons.
 func checkParent(ctx context.Context, repo Repository, selfID int64, parentID *int64, childType string) error {
 	if parentID == nil {
 		return nil
@@ -144,8 +152,11 @@ func checkParent(ctx context.Context, repo Repository, selfID int64, parentID *i
 		if parent.ID == selfID {
 			return apperror.Invalid("menu hierarchy cannot contain a cycle")
 		}
-		rank := map[string]int{TypeDirectory: 0, TypeMenu: 1, TypeButton: 2}
-		if rank[parent.Type] >= rank[childType] {
+		if depth == 0 {
+			if !canParent(parent.Type, childType) {
+				return apperror.Invalid("invalid parent menu type")
+			}
+		} else if parent.Type != TypeDirectory {
 			return apperror.Invalid("invalid parent menu type")
 		}
 		if parent.ParentID == nil {
@@ -154,4 +165,31 @@ func checkParent(ctx context.Context, repo Repository, selfID int64, parentID *i
 		current = *parent.ParentID
 	}
 	return apperror.Invalid("menu hierarchy is too deep")
+}
+
+// canParent reports whether a node of parentType may contain childType.
+func canParent(parentType, childType string) bool {
+	switch parentType {
+	case TypeDirectory:
+		return childType == TypeDirectory || childType == TypeMenu || childType == TypeButton
+	case TypeMenu:
+		return childType == TypeButton
+	default:
+		return false
+	}
+}
+
+// checkChildren rejects a type change that would orphan the existing children
+// under an invalid parent type.
+func checkChildren(ctx context.Context, repo Repository, id int64, newType string) error {
+	types, err := repo.ChildTypes(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, childType := range types {
+		if !canParent(newType, childType) {
+			return apperror.Invalid("menu type conflicts with existing child menus")
+		}
+	}
+	return nil
 }

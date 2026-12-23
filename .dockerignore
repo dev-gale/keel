@@ -12,4 +12,5 @@ frontend-legacy
 frontend/.umi
 frontend/.umi-production
 
+.agents/
 website/

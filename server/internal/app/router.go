@@ -45,7 +45,11 @@ func buildRouter(cfg *Config, db *gorm.DB, sqlDB *sql.DB, redisClient *redis.Cli
 		c.Header("Cache-Control", "no-store")
 		c.Next()
 	})
-	payloadTransport := payload.New(logger)
+	var payloadOpts []payload.Option
+	if strings.EqualFold(cfg.App.PayloadEncryption, "disabled") {
+		payloadOpts = append(payloadOpts, payload.WithoutEncryption())
+	}
+	payloadTransport := payload.New(logger, payloadOpts...)
 	// Gin snapshots the middleware chain at route/group creation time.
 	auth.RegisterPayloadHandshake(api, payloadTransport.Handshake)
 	api.Use(payloadTransport.Middleware((cfg.Storage.MaxUploadMB + 1) << 20))

@@ -1,7 +1,7 @@
 # 发布与分支工作流
 
 > 适用于 GitHub 公开仓库 <https://github.com/dev-gale/keel>。
-> 内部开发仓库（gitee）保留完整历史；**GitHub 只接收脱敏快照**，见第 4 节。
+> 内部开发仓库保留完整历史；**GitHub 只接收脱敏快照**，见第 4 节。
 
 ## 1. 常驻分支
 
@@ -90,7 +90,7 @@ gh repo clone dev-gale/keel ~/code/keel-publish     # 或 cp -R 现有快照
 rsync -a --delete \
   --exclude='.git' --exclude='node_modules' --exclude='frontend/dist' \
   --exclude='frontend/src/.umi*' --exclude='frontend/.umi*' \
-  --exclude='plugins' --exclude='scripts/agents' \
+  --exclude='.agents' \
   --exclude='tmp' --exclude='backups' --exclude='bak' --exclude='reference' \
   --exclude='*.zip' --exclude='.env' --exclude='.env.*' \
   --exclude='.github/' \
@@ -120,14 +120,13 @@ git push origin develop
 ### 4.1 同步前检查清单
 
 ```bash
-# 1) 无明文口令
-grep -rniE "(password|secret|token)\s*[:=]\s*[\"'][^\"']{6,}" /tmp/keel-export/configs /tmp/keel-export/.env.example
-# 2) 无内部地址
-grep -rnE "cheyiai|vaingo|gitee\.com|192\.168\.|10\.0\." /tmp/keel-export --exclude-dir=.git
-# 3) 旧项目名
-grep -rni "project-a" /tmp/keel-export --exclude-dir=.git
-# 4) 冒烟
-cd /tmp/keel-export && go build ./server/... && cd frontend && npm ci && npm run typecheck
+# 在脱敏副本目录执行
+# 1) 无明文口令与密钥
+grep -rniE "(password|secret|token)\s*[:=]\s*[\"'][^\"']{6,}" configs .env.example
+# 2) 无内部地址与旧项目名（按团队维护的清单补充关键词）
+grep -rniE "<内部域名>|<内部项目名>" . --exclude-dir=.git --exclude-dir=node_modules
+# 3) 冒烟
+go -C server test ./... && npm --prefix frontend ci && npm --prefix frontend run typecheck
 ```
 
 ## 5. 当前状态（2026-12-01）
@@ -142,15 +141,15 @@ cd /tmp/keel-export && go build ./server/... && cd frontend && npm ci && npm run
 
 ## 6. 官网（独立托管）
 
-官网 <https://keel.sorks.cn/> 是独立的 Astro + Starlight 静态站，**不随本框架仓库发布**：
-`website/` 已加入 `.gitignore`，本地保留、不进 git，也不再由 GitHub Pages 构建。
+官网 <https://keel.sorks.cn/> 是独立的 Astro + Starlight 静态站，网站源代码及部署脚本由独立项目 `keel-website` 维护，不随框架仓库发布。
 
 自托管部署（nginx + Let's Encrypt）：
 
-- 站点 nginx 配置：[`deploy/nginx/keel.sorks.cn.conf`](../deploy/nginx/keel.sorks.cn.conf)
-- 一键部署脚本：[`scripts/deploy-website.sh`](../scripts/deploy-website.sh)
-  （本地 `npm run build` 后 rsync `dist/` 与 `skills/` 到服务器，再重载 nginx）
+- 站点 nginx 配置：官网项目内的 `deploy/nginx/keel.sorks.cn.conf`
+- 一键部署脚本：官网项目内的 `scripts/deploy-website.sh`
 - 证书由服务器上的 certbot 经 `certbot-renew.timer` 自动续期，续期后触发 nginx reload
 
-更新官网：在本地编辑 `website/` 后，执行
+从官网项目根目录执行。默认读取同级 `keel/skills/`；若路径不同，设置 `KEEL_ROOT` 指向 Keel 仓库根。`KEEL_WEBSITE_DIR` 可覆盖官网根目录。发布前确认目标主机及目录，rsync 会删除远端多余文件。
+
+
 `KEEL_SITE_HOST=root@<server> ./scripts/deploy-website.sh`。
