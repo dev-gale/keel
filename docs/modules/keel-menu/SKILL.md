@@ -24,7 +24,7 @@ description: 修改 Keel 目录嵌套、菜单类型转换、按钮权限码或�
 5. 删除只允许叶子；先清接口和 `sys_role_menus` 关系再删 `sys_menus`。增删改均在事务内调用 `EnqueueReload`。
 
 ## 最小测试
-- 在 `server` 运行 `go test ./internal/modules/system/menu`；验证多级目录下可建菜单与按钮，移到后代和不兼容改型被拒。
+- 从仓库根运行 `go -C server vet ./internal/modules/system/menu`；手工核对：多级目录下可建菜单与按钮，移到后代和不兼容改型被拒。
 - 清空接口再打开编辑框，核对详情与树的 `api_ids`；用仅通过该节点授权的角色检查策略重载后的访问结果。
 
 关联技能：[keel-api](../keel-api/SKILL.md)、[keel-options](../keel-options/SKILL.md)、[keel-role](../keel-role/SKILL.md)、[keel-navigation](../keel-navigation/SKILL.md)、[keel-session](../keel-session/SKILL.md)。

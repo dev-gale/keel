@@ -15,6 +15,6 @@ description: 维护 Keel 的应用装配、路由和种子时使用，定位 ser
 
 ## 最小验证
 
-仓库根运行 `cd server && go test ./internal/app`。查 verifyRouteRegistry 和 router_contract_test.go，确认生产路由基线只随真实契约变更；从普通角色再验证授权。
+仓库根运行 `go -C server vet ./internal/app`。手工核对 verifyRouteRegistry 和生产路由基线，确认只随真实契约变更；从普通角色再验证授权。
 
 按需阅读：[openapi](../keel-openapi/SKILL.md)、[migrations](../keel-migrations/SKILL.md)、[middleware](../keel-middleware/SKILL.md)。

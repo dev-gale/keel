@@ -7,7 +7,7 @@ description: 维护 Keel 的OpenAPI 分片与接口契约时使用，定位 serv
 
 ## 入口和契约
 
-打开 `server/api/openapi.yaml`。入口 paths 指向 server/api/modules/*.yaml，公共结构看 common.yaml；TestOpenAPI 遍历入口和模块，检查 YAML 与引用。
+打开 `server/api/openapi.yaml`。入口 paths 指向 server/api/modules/*.yaml，公共结构看 common.yaml；入口和模块的 YAML 与引用需逐项手工核对。
 
 ## 修改步骤
 
@@ -15,6 +15,6 @@ description: 维护 Keel 的OpenAPI 分片与接口契约时使用，定位 serv
 
 ## 最小验证
 
-仓库根运行 `cd server && go test ./api ./internal/app`。检查 references_test.go、路由基线和普通角色授权。不能把文档解析通过等同于请求可用。
+仓库根运行 `go -C server vet ./api ./internal/app`。手工核对：公共结构引用、路由基线和普通角色授权。不能把文档解析通过等同于请求可用。
 
 按需阅读：[api](../keel-api/SKILL.md)、[assembly](../keel-assembly/SKILL.md)、[shared](../keel-shared/SKILL.md)。

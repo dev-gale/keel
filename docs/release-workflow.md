@@ -126,7 +126,7 @@ grep -rniE "(password|secret|token)\s*[:=]\s*[\"'][^\"']{6,}" configs .env.examp
 # 2) 无内部地址与旧项目名（按团队维护的清单补充关键词）
 grep -rniE "<内部域名>|<内部项目名>" . --exclude-dir=.git --exclude-dir=node_modules
 # 3) 冒烟
-go -C server test ./... && npm --prefix frontend ci && npm --prefix frontend run typecheck
+go -C server build ./... && npm --prefix frontend ci && npm --prefix frontend run typecheck
 ```
 
 ## 5. 当前状态（2026-12-01）

@@ -30,7 +30,7 @@ description: 修改 Keel 用户表单、组织归属、角色职位分配、账�
 6. 重置密码先走 `ValidatePassword`，撤销原因为 `password_reset`；强制下线用 `administrator_revoked`，重置因子走 `s.mfa.ResetMFA`。
 
 ## 最小测试
-- 从仓库根运行 `cd server && go test -v ./internal/modules/system/user ./api ./internal/app`，模块无单测时重点核对应用层集成用例是否实际执行。
+- 从仓库根运行 `go -C server vet ./internal/modules/system/user ./api ./internal/app`，确认相关包可编译；其余行为手工核对。
 - 用受限账号分别提交越界组织、变更角色和仅改昵称，验证前两者拒绝且无部分写入。
 - 对同一用户依次省略、清空 `position_ids`，核对关系；换角色后验证旧会话失效并重新登录检查权限。
 

@@ -17,6 +17,6 @@ description: 修改或排查 Keel 的Casbin 角色授权与策略热更新时使
 
 ## 验证
 
-从仓库根运行 `cd server && go test ./internal/platform/authz ./internal/app`。运行 TestIndexedPolicyMatchesCasbin 和 TestPolicySnapshotConcurrentReplacement；集成验证普通角色授权再撤权。
+从仓库根运行 `go -C server vet ./internal/platform/authz ./internal/app`。手工核对：策略索引与快照替换，并集成核对普通角色授权再撤权。
 
 相关：[role](../keel-role/SKILL.md)、[menu](../keel-menu/SKILL.md)、[api](../keel-api/SKILL.md)、[outbox](../keel-outbox/SKILL.md)、[datascope](../keel-datascope/SKILL.md)。集成环境要求见[贡献指南](../../../CONTRIBUTING.md)。

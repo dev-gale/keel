@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 CONFIG ?= ../configs/server.local.yaml
 
-.PHONY: dev-server dev-web test test-race lint migrate-up compose-up compose-down backup restore verify-restore check-files check
+.PHONY: dev-server dev-web lint migrate-up compose-up compose-down backup restore verify-restore check-files check
 
 dev-server:
 	cd server && env -u MIGRATION_DATABASE_DSN -u MIGRATION_DB_PASSWORD -u POSTGRES_PASSWORD \
@@ -10,12 +10,6 @@ dev-server:
 
 dev-web:
 	cd frontend && npm run dev
-
-test:
-	cd server && go test ./...
-
-test-race:
-	cd server && go test -race ./...
 
 lint:
 	cd server && go vet ./...

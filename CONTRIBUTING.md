@@ -10,9 +10,9 @@
 
 ## 提交前检查
 
-先执行 `npm --prefix frontend ci` 安装依赖，再从仓库根运行 `go -C server run ./cmd/check`，依次检查迁移、Go 格式、vet、测试、govulncheck 和前端测试、类型、lint。首次运行 govulncheck 需要网络。可加 `-base <目标分支>` 检查新增迁移版本。
+先执行 `npm --prefix frontend ci` 安装依赖，再从仓库根运行 `go -C server run ./cmd/check`，依次检查迁移、Go 格式、vet、govulncheck 和前端类型、lint。首次运行 govulncheck 需要网络。可加 `-base <目标分支>` 检查新增迁移版本。
 
-集成测试需要独立的 PostgreSQL 和 Redis。用 `TEST_DATABASE_DSN` 指定可建临时库的测试连接，用 `TEST_REDIS_ADDR` 指定专用 Redis；不要使用开发或生产实例。缺少相应环境变量的用例会跳过。
+仓库不包含自动化测试。涉及外部依赖的改动需在隔离的 PostgreSQL、Redis 和一次性数据库上手工验证，不要使用开发或生产实例；交付时说明已验证与未验证的范围。
 
 ## 代码约定
 

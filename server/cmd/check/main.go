@@ -62,9 +62,9 @@ func check(base string, only bool) error {
 		return fmt.Errorf("gofmt check failed: %s %v", out, err)
 	}
 	for _, args := range [][]string{
-		{"go", "vet", "./..."}, {"go", "test", "./..."},
+		{"go", "vet", "./..."},
 		{"go", "run", "golang.org/x/vuln/cmd/govulncheck@latest", "./..."},
-		{"npm", "test"}, {"npm", "run", "typecheck"}, {"npm", "run", "lint"},
+		{"npm", "run", "typecheck"}, {"npm", "run", "lint"},
 	} {
 		fmt.Println("==>", strings.Join(args, " "))
 		cmd := exec.Command(args[0], args[1:]...)

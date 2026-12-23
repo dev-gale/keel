@@ -17,6 +17,6 @@ description: 修改或排查 Keel 的双因素挑战、绑定与恢复码时使�
 
 ## 验证
 
-从仓库根运行 `cd server && go test ./internal/platform/auth/...`。检查 TestMFAEnrollmentVerificationAndRecovery、TestMFASuperEnrollmentChallenge、TestMFAAttemptThrottling。
+从仓库根运行 `go -C server vet ./internal/platform/auth/...`。手工核对：MFA 注册验证与恢复码、超级管理员注册挑战和尝试频控。
 
 相关：[auth](../keel-auth/SKILL.md)、[account](../keel-account/SKILL.md)、[user](../keel-user/SKILL.md)、[session](../keel-session/SKILL.md)。集成环境要求见[贡献指南](../../../CONTRIBUTING.md)。

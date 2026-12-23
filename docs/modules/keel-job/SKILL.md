@@ -27,7 +27,7 @@ description: 修改 Keel 定时任务目标、Cron 表达式、调度重载、�
 5. 可选 `Idempotency-Key` 最多 128 字节，`TriggerIdempotency` 按用户和键预占 5 分钟，不含任务 ID。手动与计划执行共用 `lock:job:%d`，计划槽另有 `job_id`、`scheduled_at` 唯一索引。
 
 ## 最小测试
-- 在 `server` 运行 `go test ./internal/modules/basic/job`；验证无效表达式、未知目标和非法参数不能保存。
+- 从仓库根运行 `go -C server vet ./internal/modules/basic/job`；手工核对：无效表达式、未知目标和非法参数不能保存。
 - 隔离环境用无副作用目标重复提交同一键，第二次应冲突；检查运行列表、越界详情拒绝及停用后的下次运行时间。
 
 关联技能：[keel-file](../keel-file/SKILL.md)、[keel-audit](../keel-audit/SKILL.md)。

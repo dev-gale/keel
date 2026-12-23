@@ -25,7 +25,7 @@ description: 修改 Keel 角色、职位和 API 的远程选项搜索、禁用�
 4. 三种查询都受 `Limit = 50` 限制，不保证按输入 ID 顺序返回。`View` 只有 `id`、`label`、`status`，其中 `label` 来自 `name`，不可当完整资源使用。
 
 ## 最小测试
-- 在 `server` 运行 `go test ./internal/modules/system/options -run TestOptionsQuerySQL`，覆盖仅 ID、仅关键词和混合查询。
+- 从仓库根运行 `go -C server vet ./internal/modules/system/options`；手工核对：仅 ID、仅关键词和混合查询。
 - 传 `ids=1,1,0` 应被拒；用已停用职位配合不匹配的关键词检查已选优先，再检查超过 50 个候选时的截断。
 - 用只有用户编辑授权的账号验证能取角色和职位选项，不因此获得完整列表权限。
 

@@ -17,6 +17,6 @@ description: 修改或排查 Keel 的会话签发、刷新轮换与撤销时使�
 
 ## 验证
 
-从仓库根运行 `cd server && go test ./internal/platform/auth/...`。重点看 TestRefreshTokenConcurrencyAndReplay、TestRevokeDuringSessionIssue 和四级菜单乱序组树。
+从仓库根运行 `go -C server vet ./internal/platform/auth/...`。手工核对：刷新令牌并发与重放、会话签发期间撤销，以及四级菜单乱序组树。
 
 相关：[token](../keel-token/SKILL.md)、[auth](../keel-auth/SKILL.md)、[role](../keel-role/SKILL.md)、[menu](../keel-menu/SKILL.md)、[outbox](../keel-outbox/SKILL.md)。集成环境要求见[贡献指南](../../../CONTRIBUTING.md)。

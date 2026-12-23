@@ -17,6 +17,6 @@ description: 修改或排查 Keel 的应用层传输协议与兼容性时使用�
 
 ## 验证
 
-从仓库根运行 `cd server && go test ./internal/platform/payload`。另在 frontend 运行 node --test tests/e2e/payload.test.cjs，核对并发、续期、上传、异常响应与原有互操作性。
+从仓库根运行 `go -C server vet ./internal/platform/payload`。另执行 `npm --prefix frontend run typecheck`，手工核对并发、续期、上传、异常响应与原有互操作性。
 
 相关：[middleware](../keel-middleware/SKILL.md)、[config](../keel-config/SKILL.md)、[auth](../keel-auth/SKILL.md)。集成环境要求见[贡献指南](../../../CONTRIBUTING.md)。

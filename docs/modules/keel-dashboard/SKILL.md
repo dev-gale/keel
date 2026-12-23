@@ -19,7 +19,7 @@ description: 修改工作台统计卡、快捷入口、最近操作，或排查�
 4. 区分日志空数组与失败的 `null`：前者显示空态，后者隐藏整卡。
 
 ## 最小验证
-从仓库根执行 `node --test frontend/tests/routes.test.cjs` 和 `npm --prefix frontend run typecheck`。
+从仓库根执行 `npm --prefix frontend run typecheck`。
 另核对只有部分菜单的用户不会请求不可见统计，日志拒绝访问时其他卡片仍可显示。
 
 关联技能：[keel-navigation](../keel-navigation/SKILL.md)、[keel-ui](../keel-ui/SKILL.md)。

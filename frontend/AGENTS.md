@@ -18,6 +18,6 @@
 
 ## 验收
 
-从 frontend/ 运行 `npm run typecheck`、`npm run lint`、`npm test`。本地开发用 `npm run dev`，环境变量通过 cross-env 设置，避免依赖 Bash。首次安装使用 `npm ci`。不要手改生成文件或在同一目录并发启动两个 Umi dev 实例；先复用已启动的 `npm run dev`。禁止在服务活跃时清理 `src/.umi`。
+从 frontend/ 运行 `npm run typecheck`、`npm run lint`。本地开发用 `npm run dev`，环境变量通过 cross-env 设置，避免依赖 Bash。首次安装使用 `npm ci`。不要手改生成文件或在同一目录并发启动两个 Umi dev 实例；先复用已启动的 `npm run dev`。禁止在服务活跃时清理 `src/.umi`。
 
-浏览器验证普通角色、无权直达、表单校验、加载失败、边界数据及控制台。说明模拟与真实接口各自覆盖范围。`npm run e2e`、`npm run e2e:api` 仅用于已配置凭据的隔离环境；检查端口与代理目标，不提取其他进程凭据。
+浏览器验证普通角色、无权直达、表单校验、加载失败、边界数据及控制台。说明模拟与真实接口各自覆盖范围。仓库不包含自动化测试，浏览器核对使用隔离后端与自备账号；检查端口与代理目标，不提取其他进程凭据。

@@ -28,7 +28,7 @@ description: 修改 Keel 字典主从表、按编码读取、缓存失效或字�
 5. `EnabledByCode` 只读启用且未删除的类型与项，按 `sort`、`id` 排序。缓存期限 10 分钟；事务内或 `bypass_cache=true` 时直接查库。
 
 ## 最小测试
-- 从仓库根运行 `cd server && go test -v ./internal/modules/basic/dictionary ./api ./internal/app`，模块无单测时重点核对应用层集成用例是否实际执行。
+- 从仓库根运行 `go -C server vet ./internal/modules/basic/dictionary ./api ./internal/app`，确认相关包可编译；其余行为手工核对。
 - 跨类型创建相同值应成功，同类型重复应失败；删除非空类型应冲突。用仅有类型写权限的账号验证不能编辑项。
 - 预热编码查询后停用一项，对比正常读取与绕缓存结果；模拟事务回滚，确认旧数据未被替换。
 

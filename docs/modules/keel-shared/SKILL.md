@@ -15,6 +15,6 @@ description: 维护 Keel 的公共请求处理、校验与分页时使用，定�
 
 ## 最小验证
 
-仓库根运行 `cd server && go test ./internal/shared/... ./internal/app`。覆盖非法 ID、空值、超限页长、空数组和错误码；核对前端 parse 与业务页 PageData。
+仓库根运行 `go -C server vet ./internal/shared/... ./internal/app`。手工核对：非法 ID、空值、超限页长、空数组和错误码，以及前端 parse 与业务页 PageData。
 
 按需阅读：[openapi](../keel-openapi/SKILL.md)、[ui](../keel-ui/SKILL.md)、[middleware](../keel-middleware/SKILL.md)。

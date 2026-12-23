@@ -26,7 +26,7 @@ description: 修改 Keel 文件上传、扫描状态、一次性下载票据或�
 5. 删除走 `MarkDeleted`、`Purge`，不是立即删除对象；`jobs.go` 调 `Cleanup` 处理超过 30 天的删除记录，先删对象再 `PurgeHard`。
 
 ## 最小测试
-- 在 `server` 运行 `go test ./internal/modules/basic/file -run 'TestSanitizeFilename|TestFileType'`；隔离环境补测 `TestConcurrentScansClaimOnlyOnce`。
+- 从仓库根运行 `go -C server vet ./internal/modules/basic/file`；隔离环境手工核对文件名清洗、文件类型判定和并发扫描只领取一次。
 - 未通过扫描不能签票；通过后同票下载两次，仅首次成功。受限账号批量复检应被拒，越界文件不可签票。
 
 关联技能：[keel-job](../keel-job/SKILL.md)、[keel-audit](../keel-audit/SKILL.md)、[keel-storage](../keel-storage/SKILL.md)、[keel-scanner](../keel-scanner/SKILL.md)。

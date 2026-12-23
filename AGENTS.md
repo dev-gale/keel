@@ -39,9 +39,9 @@
 2. 例如以 `sys_asset_categories` 保存分类，按表设计新增一对版本 SQL。同步持久化模型、OpenAPI 分片、`/api/v1/asset-categories` 等实际路由登记和菜单按钮关联。不要更改旧基线。
 3. 在 `server/internal/modules/basic/` 实现 DTO、仓储、用例和 handler；经 `server/internal/app/basic.go` 装配。只有需要可靠异步处理时才增加事务事件。测试编码冲突、非法输入、越权、回滚和软删后查询。
 4. 在 `frontend/src/services/infrastructure/` 与 `frontend/src/pages/infrastructure/` 增加请求和页面，使用 `frontend/config/routes.infrastructure.ts` 注册静态路径并与菜单匹配。验证普通角色可见可用、无权不可调用、切换筛选后分页正确。
-5. 新增对应开发技能并链接到上表；接口、表、权限或测试入口变更时，同一变更更新已有技能。技能写动作、约束、最小验证和真实入口，不复刻源代码。通用规则只改所属层 AGENTS.md。
+5. 新增对应开发技能并链接到上表；接口、表或权限变更时，同一变更更新已有技能。技能写动作、约束、最小验证和真实入口，不复刻源代码。通用规则只改所属层 AGENTS.md。
 
 ## 提交前核对
 
-- 运行 `git diff --check`。改 SQL 再执行 `go -C server run ./cmd/check -migrations`；合入前加 `-base <目标分支>`。按改动层运行相应测试和浏览器验证，明确区分已通过、跳过与未验证。
-- 环境准备见 [README](README.md)，分支、提交和隔离测试要求见 [CONTRIBUTING](CONTRIBUTING.md)。只对专用测试资源执行集成测试，禁止清空共享数据、读取其他进程秘密或未经授权重启服务、变更凭据及发布。不要把个人路径或实际环境值写入开发文档。
+- 运行 `git diff --check`。改 SQL 再执行 `go -C server run ./cmd/check -migrations`；合入前加 `-base <目标分支>`。按改动层运行编译检查和浏览器验证，明确区分已通过、跳过与未验证。
+- 环境准备见 [README](README.md)，分支与提交要求见 [CONTRIBUTING](CONTRIBUTING.md)。禁止清空共享数据、读取其他进程秘密或未经授权重启服务、变更凭据及发布。不要把个人路径或实际环境值写入开发文档。

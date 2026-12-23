@@ -17,6 +17,6 @@ description: 修改或排查 Keel 的不透明令牌与摘要契约时使用，�
 
 ## 验证
 
-从仓库根运行 `cd server && go test ./internal/platform/auth/...`。核实 TestTokenHashIsStableAndSecretBound、令牌到期及双端刷新行为。
+从仓库根运行 `go -C server vet ./internal/platform/auth/...`。手工核对令牌哈希稳定且绑定密钥、令牌到期及双端刷新行为。
 
 相关：[session](../keel-session/SKILL.md)、[captcha](../keel-captcha/SKILL.md)、[config](../keel-config/SKILL.md)。集成环境要求见[贡献指南](../../../CONTRIBUTING.md)。

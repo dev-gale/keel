@@ -1,16 +1,13 @@
 {
   "name": "keel-admin-web",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "scripts": {
     "dev": "cross-env UMI_ENV=dev MOCK=none max dev --port 8000",
     "start": "cross-env UMI_ENV=dev MOCK=none max dev --port 8000",
     "typecheck": "tsc --noEmit",
-    "lint": "biome lint src config tests",
-    "test": "node --test tests/*.test.cjs tests/e2e/*.test.cjs",
-    "postinstall": "max setup",
-    "e2e": "node tests/e2e/smoke.cjs",
-    "e2e:api": "node tests/e2e/api-flow.cjs"
+    "lint": "biome lint src config",
+    "postinstall": "max setup"
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.4",

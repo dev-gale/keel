@@ -24,7 +24,7 @@ description: 修改 Keel 接口资源登记、方法路径校验、菜单选项�
 5. 删除在事务内经 `DeleteLinks` 清 `sys_menu_apis` 再删资源。增删改落库后由 `service.go` 同步 `Reload(ctx, true)`，失败返回 500，重试前先查库。
 
 ## 最小测试
-- 从仓库根运行 `cd server && go test -v ./internal/modules/system/api ./api ./internal/app`，模块无单测时重点核对应用层集成用例是否实际执行。
+- 从仓库根运行 `go -C server vet ./internal/modules/system/api ./api ./internal/app`，确认相关包可编译；接口行为手工核对。
 - 分别提交同路径不同方法、重复组合及无版本前缀路径，验证只有第一种可并存；受限范围账号不能写入。
 - 绑定测试菜单后删除资源，检查链接消失和策略刷新；模拟重载失败，核实返回错误与数据库实际状态。
 

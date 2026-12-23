@@ -17,6 +17,6 @@ Repository.Enqueue 有环境事务则加入，否则独立写入 outbox_events�
 
 ## 验证
 
-从仓库根运行 `cd server && go test ./internal/platform/outbox`。覆盖 TestEnqueueRollbackDoesNotPersist、TestWorkerRetriesFailedEvent；验证旧 payload 重放不会重复产生副作用。
+从仓库根运行 `go -C server vet ./internal/platform/outbox`。手工核对入队回滚不落库、失败事件重试，以及旧 payload 重放不会重复产生副作用。
 
 相关：[uow](../keel-uow/SKILL.md)、[authz](../keel-authz/SKILL.md)、[dictionary](../keel-dictionary/SKILL.md)。集成环境要求见[贡献指南](../../../CONTRIBUTING.md)。

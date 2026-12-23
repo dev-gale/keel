@@ -17,6 +17,6 @@ GET /api/v1/auth/captcha 对应 auth.Handler.Captcha。启用时 Service.New 返
 
 ## 验证
 
-从仓库根运行 `cd server && go test ./internal/platform/auth/...`。用隔离 Redis 校验过期、重复使用、失败窗口和成功后清理；普通登录请求另跑 frontend 下的 node --test tests/routes.test.cjs。
+从仓库根运行 `go -C server vet ./internal/platform/auth/...`。用隔离 Redis 手工核对：过期、重复使用、失败窗口和成功后清理；普通登录请求另执行 `npm --prefix frontend run typecheck`。
 
 相关：[auth](../keel-auth/SKILL.md)、[redis](../keel-redis/SKILL.md)、[login](../keel-login/SKILL.md)。集成环境要求见[贡献指南](../../../CONTRIBUTING.md)。

@@ -18,7 +18,7 @@ description: 修改公开 llms.txt 的接口分组、文档和技能摘要，或
 4. 在 `frontend/src/pages/ai/llms-txt/index.tsx` 的 `LLMsTxt` 同步标题识别、超时取消与复制逻辑；不要把代理返回的 HTML 当作成功文本。
 
 ## 最小验证
-执行 `go -C server test ./internal/modules/aiintegration -run '^TestRenderLLMs$'`。
+执行 `go -C server vet ./internal/modules/aiintegration`。
 修改预览时补跑 `npm --prefix frontend run typecheck`，检查复制内容与原文一致。
 
 关联技能：[keel-skills](../keel-skills/SKILL.md)、[keel-mcp](../keel-mcp/SKILL.md)。
