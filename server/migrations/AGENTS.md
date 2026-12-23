@@ -24,4 +24,4 @@
 1. 查看目标分支已有最大版本，在本目录新增更大的六位编号、相同小写下划线名称的 `.up.sql` 和 `.down.sql`。一编号仅一对，禁止修改冻结历史或使用 AutoMigrate。`embed.go` 嵌入本目录 SQL。
 2. 适合事务的 DDL 按基线 BEGIN/COMMIT；新增非空列先处理存量数据。创建先主后从，回滚先关系后实体；限定仅撤销本次引入的数据，说明不可逆部分。禁止直接在开发共享库或生产验证 down。
 3. 新业务接口同步维护 sys_apis、sys_menus、sys_menu_apis，按授权需求处理 sys_role_menus；通过稳定编码、方法和路径查 ID，不硬编码本地序号或给所有角色默认授权。同步 [OpenAPI](../../docs/modules/keel-openapi/SKILL.md)、持久化模型、DTO 和前端类型。
-4. 迁移使用独立 DDL 身份，API 用最小权限运行身份。仓库根执行 `go -C server run ./cmd/check -migrations`，合入前加 `-base <目标分支>` 再查。用一次性库验证空库安装、已有版本升级、down/up 和约束冲突；运行 `go -C server test -v ./migrations ./api ./internal/app`。区分跳过与通过。
+4. 迁移使用独立 DDL 身份，API 用最小权限运行身份。仓库根执行 `go -C server run ./cmd/check -migrations`，合入前加 `-base <目标分支>` 再查。用一次性库手工验证空库安装、已有版本升级、down/up 和约束冲突；运行 `go -C server build ./...` 确认编译。如实区分已验证与未验证。

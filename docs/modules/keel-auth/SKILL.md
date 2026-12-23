@@ -17,6 +17,6 @@ description: 修改或排查 Keel 的账号认证与密码登录时使用，定�
 
 ## 验证
 
-从仓库根运行 `cd server && go test ./internal/platform/auth/...`。覆盖登录成功、禁用用户、改密后旧会话失效和跨来源刷新被拒。
+从仓库根运行 `go -C server vet ./internal/platform/auth/...`。手工核对：登录成功、禁用用户、改密后旧会话失效和跨来源刷新被拒。
 
 相关：[login](../keel-login/SKILL.md)、[session](../keel-session/SKILL.md)、[mfa](../keel-mfa/SKILL.md)、[captcha](../keel-captcha/SKILL.md)。集成环境要求见[贡献指南](../../../CONTRIBUTING.md)。

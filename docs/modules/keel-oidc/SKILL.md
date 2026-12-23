@@ -17,6 +17,6 @@ description: 修改或排查 Keel 的OIDC 登录及第三方身份绑定时使�
 
 ## 验证
 
-从仓库根运行 `cd server && go test ./internal/platform/auth/...`。升级 `server/go.mod` 中的 go-jose 后，另在 server 运行 `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`，核对 ID Token 校验链。确认 TestOIDCLoginStateNonceAndIdentity、TestX4OIDCUnlinkHTTP 执行而非跳过。
+从仓库根运行 `go -C server vet ./internal/platform/auth/...`。升级 `server/go.mod` 中的 go-jose 后，另在 server 运行 `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`，核对 ID Token 校验链。手工核对登录 state 与 nonce、身份绑定以及 OIDC 解绑链路。
 
 相关：[account](../keel-account/SKILL.md)、[auth](../keel-auth/SKILL.md)、[session](../keel-session/SKILL.md)。集成环境要求见[贡献指南](../../../CONTRIBUTING.md)。

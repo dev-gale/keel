@@ -17,6 +17,6 @@ description: 修改或排查 Keel 的PostgreSQL 连接池与仓储错误时使�
 
 ## 验证
 
-从仓库根运行 `cd server && go test ./internal/platform/database ./internal/app`。用专用测试库检验重复键、空集合、事务回滚和连接失败。只有编译通过不代表连接验证成功。
+从仓库根运行 `go -C server vet ./internal/platform/database ./internal/app`。用专用测试库手工核对：重复键、空集合、事务回滚和连接失败。只有编译通过不代表连接验证成功。
 
 相关：[uow](../keel-uow/SKILL.md)、[migrations](../keel-migrations/SKILL.md)、[observability](../keel-observability/SKILL.md)。集成环境要求见[贡献指南](../../../CONTRIBUTING.md)。

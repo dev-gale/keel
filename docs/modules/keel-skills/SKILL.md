@@ -20,7 +20,7 @@ description: 新增运行时官方技能、调整 SKILL.md 解析和列表详情
 4. 改摘要或正文结构时同步检查 MCP 的 `list_skills`、`get_skill` 消费方。
 
 ## 最小验证
-执行 `go -C server test ./internal/modules/aiintegration -run 'TestParseSkill|TestSkillsRejectTraversal'`。
+执行 `go -C server vet ./internal/modules/aiintegration`。
 修改展示时再执行 `npm --prefix frontend run typecheck`，确认快速切换条目不会显示上次详情。
 
 关联技能：[keel-llms](../keel-llms/SKILL.md)、[keel-mcp](../keel-mcp/SKILL.md)。

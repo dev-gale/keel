@@ -15,6 +15,6 @@ description: 维护 Keel 的版本化 SQL 和增量升级时使用，定位 serv
 
 ## 最小验证
 
-仓库根运行 `go -C server run ./cmd/check -migrations`。可加 `-base <目标分支>` 比较版本；该命令只查文件规则，不执行 SQL。另在专用空库执行 TestSingleInstanceBaseline 和增量升级回滚测试。
+仓库根运行 `go -C server run ./cmd/check -migrations`。可加 `-base <目标分支>` 比较版本；该命令只查文件规则，不执行 SQL。另在专用空库手工核对单实例基线安装和增量升级回滚。
 
 按需阅读：[database](../keel-database/SKILL.md)、[api](../keel-api/SKILL.md)、[backup](../keel-backup/SKILL.md)。

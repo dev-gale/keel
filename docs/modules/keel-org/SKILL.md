@@ -24,7 +24,7 @@ description: 修改 Keel 组织树、移动节点、限制根组织创建或排�
 6. 用户与角色页面都调 `listOrgs`；若选择器失败，单独核对 `system_org` 读授权。
 
 ## 最小测试
-- 从仓库根运行 `cd server && go test -v ./internal/modules/system/org ./api ./internal/app`，模块无单测时重点核对应用层集成用例是否实际执行。
+- 从仓库根运行 `go -C server vet ./internal/modules/system/org ./api ./internal/app`，确认相关包可编译；其余行为手工核对。
 - 构造三级树，只授权中间层及其后代，检查可见树根与原 `parent_id`；测试越界移动、移至根和挂到后代均失败。
 - 依次用有子节点、有用户和无引用的叶子测试删除，再刷新用户组织选择器。
 

@@ -15,6 +15,6 @@ description: 维护 Keel 的配置加载和启动校验时使用，定位 server
 
 ## 最小验证
 
-仓库根运行 `cd server && go test ./internal/config`。跨环境测试默认值、覆盖、错误配置和非法组合；不要输出实际 DSN 或密钥。
+仓库根运行 `go -C server vet ./internal/config`。手工核对：跨环境默认值、覆盖、错误配置和非法组合；不要输出实际 DSN 或密钥。
 
 按需阅读：[assembly](../keel-assembly/SKILL.md)、[ops](../keel-ops/SKILL.md)。

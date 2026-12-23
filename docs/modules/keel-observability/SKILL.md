@@ -17,6 +17,6 @@ HTTP 入口在 http.go 的 WrapHTTP 和 HandlerRoute，数据库池采集在 db.
 
 ## 验证
 
-从仓库根运行 `cd server && go test ./internal/platform/observability`。核对 TestHandlerMetrics、TestLayerMetricsRegistration、TestSetupTracingDisabledIsNoop，确认一请求只计一次。
+从仓库根运行 `go -C server vet ./internal/platform/observability`。手工核对 handler 与分层指标注册、追踪关闭时的空实现，确认一请求只计一次。
 
 相关：[ops](../keel-ops/SKILL.md)、[middleware](../keel-middleware/SKILL.md)、[database](../keel-database/SKILL.md)。集成环境要求见[贡献指南](../../../CONTRIBUTING.md)。

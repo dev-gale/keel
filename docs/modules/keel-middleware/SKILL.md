@@ -17,6 +17,6 @@ description: 修改或排查 Keel 的HTTP 中间件与请求上下文时使用�
 
 ## 验证
 
-从仓库根运行 `cd server && go test ./internal/app`。覆盖预检、异常、未授权、404、下载路径及 request_id；确认审计和指标无重复。
+从仓库根运行 `go -C server vet ./internal/app`。手工核对：预检、异常、未授权、404、下载路径及 request_id，并确认审计和指标无重复。
 
 相关：[audit](../keel-audit/SKILL.md)、[payload](../keel-payload/SKILL.md)、[observability](../keel-observability/SKILL.md)。集成环境要求见[贡献指南](../../../CONTRIBUTING.md)。

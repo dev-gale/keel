@@ -19,7 +19,7 @@ description: 新增业务路由、调整动态菜单或登录守卫、排查直�
 4. 分别检查 `frontend/src/pages/exception/403/index.tsx` 回到 `/`、`frontend/src/pages/exception/404/index.tsx` 的 `Exception404` 回到 `/welcome`，两者最终指向 `/dashboard`。
 
 ## 最小验证
-执行 `node --test frontend/tests/routes.test.cjs`，核对路由顺序、旧地址重定向及嵌套菜单授权。
+执行 `npm --prefix frontend run typecheck`，手工核对路由顺序、旧地址重定向及嵌套菜单授权。
 涉及布局或菜单渲染时再执行 `npm --prefix frontend run typecheck`。
 
 关联技能：[keel-dashboard](../keel-dashboard/SKILL.md)、[keel-login](../keel-login/SKILL.md)。

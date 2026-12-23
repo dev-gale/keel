@@ -15,6 +15,6 @@ description: 维护 Keel 的文件扫描引擎与队列时使用，定位 server
 
 ## 最小验证
 
-仓库根运行 `cd server && go test ./internal/modules/basic/file/...`。验证正常文件、引擎不可用、超时、并发领取和重复回写；集成用例见 scan_integration_test.go。
+仓库根运行 `go -C server vet ./internal/modules/basic/file/...`。手工核对：正常文件、引擎不可用、超时、并发领取和重复回写。
 
 按需阅读：[storage](../keel-storage/SKILL.md)、[file](../keel-file/SKILL.md)、[job](../keel-job/SKILL.md)。

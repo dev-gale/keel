@@ -28,7 +28,7 @@ description: 修改 Keel 角色数据范围、启停逻辑、超级管理员保�
 6. `super_admin` 不得改编码、禁用、删除或缩小 `all` 范围。不要把编码保护误作显示名称不可改。
 
 ## 最小测试
-- 在 `server` 运行 `go test ./internal/modules/system/role -run TestCompleteMenuIDs`，再验证仅选按钮后详情含祖先。
+- 从仓库根运行 `go -C server vet ./internal/modules/system/role`，再手工核对仅选按钮后详情含祖先。
 - 用空组织提交 `custom_org` 应失败；用已有成员的角色改范围，确认旧会话失效、重新登录后数据可见范围变化。
 
 关联技能：[keel-menu](../keel-menu/SKILL.md)、[keel-org](../keel-org/SKILL.md)、[keel-user](../keel-user/SKILL.md)、[keel-api](../keel-api/SKILL.md)。

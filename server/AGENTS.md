@@ -23,4 +23,4 @@
 
 ## 验收
 
-从 server/ 运行 `gofmt -l .`（应无输出）、`go vet ./...`、`go test ./...`。先测所改包，再测 `go test ./api ./internal/app`。至少覆盖合法输入、边界值、无权/跨范围、回滚和副作用；并发行为用 `go test -race` 指定包。外部依赖仅使用[隔离测试配置](../CONTRIBUTING.md)。
+从 server/ 运行 `gofmt -l .`（应无输出）、`go vet ./...` 和 `go build ./...`。仓库不包含自动化测试，改动需在隔离环境手工验证合法输入、边界值、无权/跨范围、回滚和副作用，并说明覆盖范围。外部依赖仅使用[隔离环境](../CONTRIBUTING.md)。

@@ -17,6 +17,6 @@ description: 修改或排查 Keel 的组织数据范围与行级过滤时使用�
 
 ## 验证
 
-从仓库根运行 `cd server && go test ./internal/platform/datascope ./internal/app`。运行 TestResolverScopes；对比普通用户、多角色、无组织及跨组织请求，检查总数也不泄漏。
+从仓库根运行 `go -C server vet ./internal/platform/datascope ./internal/app`。手工核对：对比普通用户、多角色、无组织及跨组织请求，检查总数也不泄漏。
 
 相关：[org](../keel-org/SKILL.md)、[role](../keel-role/SKILL.md)、[user](../keel-user/SKILL.md)、[authz](../keel-authz/SKILL.md)。集成环境要求见[贡献指南](../../../CONTRIBUTING.md)。

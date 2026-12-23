@@ -19,7 +19,7 @@ description: 修改 Keel 的 HTTP MCP 服务、JSON-RPC 协议、工具参数与
 4. 核对 `initialize`、`notifications/initialized`、`tools/list`、`tools/call` 顺序，检查通知的 `202` 与正常响应的请求编号。
 
 ## 最小验证
-执行 `go -C server test ./internal/modules/aiintegration -run '^TestMCPJSONRPC$'`。
+执行 `go -C server vet ./internal/modules/aiintegration`。
 示例有变更时执行 `npm --prefix frontend run typecheck`，并对照注册表逐项检查工具参数。
 
 关联技能：[keel-skills](../keel-skills/SKILL.md)、[keel-llms](../keel-llms/SKILL.md)。

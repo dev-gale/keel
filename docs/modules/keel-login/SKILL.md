@@ -19,7 +19,6 @@ description: 修改密码登录、验证码、OIDC 入口、登录时 MFA 验证
 5. 通过 `frontend/src/utils/redirect.ts` 的 `takeRedirect` 取安全目标，依次回退到 `firstMenuPath` 和 `/dashboard`。
 
 ## 最小验证
-执行 `node --test frontend/tests/routes.test.cjs`，检查普通登录载荷和两条登录路由。
-执行 `npm --prefix frontend run typecheck`；另核对挑战失败不会提前进入工作台。
+执行 `npm --prefix frontend run typecheck`，手工核对普通登录载荷和两条登录路由；另核对挑战失败不会提前进入工作台。
 
 关联技能：[keel-account](../keel-account/SKILL.md)、[keel-navigation](../keel-navigation/SKILL.md)。

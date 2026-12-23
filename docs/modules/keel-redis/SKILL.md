@@ -17,6 +17,6 @@ Open 使用配置的地址、口令和 DB，连接及读写超时为三秒，Pin
 
 ## 验证
 
-从仓库根运行 `cd server && go test ./internal/platform/auth/session ./internal/app`。在专用 TEST_REDIS_ADDR 上校验冷/热缓存、失效和故障恢复；检查 ready 对依赖失败的反馈。
+从仓库根运行 `go -C server vet ./internal/platform/auth/session ./internal/app`。在专用 TEST_REDIS_ADDR 上手工核对：冷/热缓存、失效和故障恢复，以及 ready 对依赖失败的反馈。
 
 相关：[dictionary](../keel-dictionary/SKILL.md)、[session](../keel-session/SKILL.md)、[authz](../keel-authz/SKILL.md)、[job](../keel-job/SKILL.md)。集成环境要求见[贡献指南](../../../CONTRIBUTING.md)。

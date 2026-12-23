@@ -15,6 +15,6 @@ description: 维护 Keel 的文件存储提供商与对象定位时使用，定�
 
 ## 最小验证
 
-仓库根运行 `cd server && go test ./internal/modules/basic/file/storage ./internal/modules/basic/file`。用临时根目录验证本地读写、越界路径和不存在对象；云端测试需专用桶及显式授权。
+仓库根运行 `go -C server vet ./internal/modules/basic/file/storage ./internal/modules/basic/file`。用临时根目录手工核对：本地读写、越界路径和不存在对象；云端核对需专用桶及显式授权。
 
 按需阅读：[file](../keel-file/SKILL.md)、[scanner](../keel-scanner/SKILL.md)。

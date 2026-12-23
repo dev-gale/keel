@@ -24,7 +24,7 @@ description: 修改 Keel 职位编码、排序、状态、用户职位回显或�
 5. 停用不清除 `sys_user_positions`。`service.go` 的 `Delete` 先调用 `CountAssignments`，被引用时返回冲突，需从用户处解除关联。
 
 ## 最小测试
-- 从仓库根运行 `cd server && go test -v ./internal/modules/system/position ./api ./internal/app`，模块无单测时重点核对应用层集成用例是否实际执行。
+- 从仓库根运行 `go -C server vet ./internal/modules/system/position ./api ./internal/app`，确认相关包可编译；其余行为手工核对。
 - 用同排序的两个职位验证列表与选项顺序，提交重复编码和单字符编码应失败。
 - 给用户关联职位后停用，核对新建候选与编辑回显；删除应冲突，解除关联再删应成功。
 

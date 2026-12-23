@@ -20,7 +20,7 @@ description: 修改 Keel 请求、操作或登录日志，排查审计漏记、�
 5. 新增字段对齐 `sys_logs`、`ToLogView` 与日志列；按 `created_at`、`id` 倒序核查翻页。`jobs.go` 调 `Cleanup`，操作保留 30 天，登录与请求保留 180 天。
 
 ## 最小测试
-- 在 `server` 运行 `go test ./internal/modules/basic/audit`；检查恰好 90 天、超限、反向时间及非法布尔值。
+- 从仓库根运行 `go -C server vet ./internal/modules/basic/audit`；手工核对：恰好 90 天、超限、反向时间及非法布尔值。
 - 用相同 `request_id` 追踪一次普通写请求的两类记录；对比受限用户的 `mine=true` 和登录成功筛选，确认无越界数据。
 
 关联技能：[keel-job](../keel-job/SKILL.md)、[keel-user](../keel-user/SKILL.md)、[keel-role](../keel-role/SKILL.md)。
